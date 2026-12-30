@@ -4,6 +4,7 @@ import { guides } from '../lib/guides'
 import { cardKey, dayKey, isDue, streak, useStore, type State } from '../lib/store'
 import { link } from '../lib/route'
 import { MiniBoard } from '../components/Board'
+import { Icon } from '../components/Icon'
 import { Meter } from '../components/bits'
 
 export function familyProgress(f: Family, s: State) {
@@ -61,6 +62,11 @@ export function Library() {
         {due > 0
           ? <a className="btn primary" href={link.train('due')}>Review {due} due</a>
           : <a className="btn" href={link.train('mix')}>Mix of 10 lines</a>}
+      </section>
+
+      <section className="play-band" aria-label="Play">
+        <a href={link.play()}><Icon name="bot" /><span><b>Play the computer</b><small>Six strengths, from beginner to full Stockfish</small></span></a>
+        <a href={link.play()}><Icon name="friend" /><span><b>Play a friend</b><small>Send a link and start from any opening</small></span></a>
       </section>
 
       <section className="finder">

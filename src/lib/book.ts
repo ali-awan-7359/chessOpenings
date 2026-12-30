@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js'
 import raw from '../data/openings.json?raw'
 import { guides } from './guides'
+import { deep } from './deep'
 
 export type Side = 'white' | 'black'
 export interface Line { id: string; eco: string; name: string; moves: string[]; epd: string }
@@ -11,8 +12,11 @@ export interface Family {
   /** Shortest line: the position the opening is known by. */
   root: Line
   lines: Line[]
+  /** Longer main lines and traps, with a note on each. */
+  deep: DeepLine[]
   ecos: string
 }
+export interface DeepLine extends Line { note: string; trap?: Side }
 export interface Step { san: string; from: string; to: string; promotion?: string; fen: string; check: boolean }
 
 export const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
@@ -55,6 +59,7 @@ export const families: Family[] = (() => {
     const ecos = [...new Set(lines.map((l) => l.eco))].sort()
     return {
       slug: slugify(name), name, root, lines,
+      deep: (deep[name] ?? []).map((d) => { const moves = d.moves.split(' '); return { id: d.moves, eco: '', name: `${name}: ${d.name}`, moves, epd: toEpd(expand(moves).at(-1)!.fen), note: d.note, trap: d.trap } }),
       side: guides[name]?.side ?? (root.moves.length % 2 ? 'white' : 'black'),
       ecos: ecos.length > 1 ? `${ecos[0]}–${ecos[ecos.length - 1]}` : ecos[0],
     }
@@ -81,6 +86,8 @@ for (const family of families) {
     })
   }
 }
+
+export const deepById = new Map(families.flatMap((f) => f.deep.map((d) => [d.id, d] as const)))
 
 const byEpd = new Map<string, Line>()
 for (const l of allLines) if (!byEpd.has(l.epd)) byEpd.set(l.epd, l)

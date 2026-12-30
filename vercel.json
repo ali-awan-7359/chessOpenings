@@ -23,5 +23,16 @@
       "destination": "https://chessopens.vercel.app/:path*",
       "permanent": true
     }
+  ],
+  "headers": [
+    {
+      "source": "/engine/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000"
+        }
+      ]
+    }
   ]
 }

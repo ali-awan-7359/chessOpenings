@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { destsOf, expand, judge, START, type Side } from '../lib/book'
+import { destsOf, expand, judge, START, type DeepLine, type Side } from '../lib/book'
 import { buildSession, type Task } from '../lib/session'
 import { cardKey, dueLabel, getState, isDue, recordRun, setSetting, useStore, type Card } from '../lib/store'
 import { link } from '../lib/route'
 import { sound } from '../lib/sound'
 import { Board, type Arrow } from '../components/Board'
+import { Steps } from '../components/Icon'
 import { ScoreSheet } from '../components/ScoreSheet'
 import { Meter } from '../components/bits'
 
@@ -16,18 +17,19 @@ export function Train({ scope, side }: { scope: string; side?: Side }) {
   // The queue is fixed when a session starts; finishing a line must not reshuffle it.
   const [tasks, setTasks] = useState(() => buildSession(scope, side, getState()))
   const [i, setI] = useState(0)
-  const [slips, setSlips] = useState<number[]>([])
+  const [slips, setSlips] = useState<(number | null)[]>([])
 
   const again = () => { setTasks(buildSession(scope, side, getState())); setI(0); setSlips([]); setRound(round + 1) }
   if (!tasks.length)
     return <div className="notice"><h1>{scope === 'due' ? 'Nothing is due' : 'No lines here'}</h1><p>{scope === 'due' ? 'You are up to date. Learn something new, or come back tomorrow.' : 'This link does not match any line in the book.'}</p><div className="row"><a className="btn primary" href={link.train('mix')}>Mix of 10 lines</a><a className="btn" href="/">All openings</a></div></div>
   if (i >= tasks.length) {
-    const clean = slips.filter((n) => !n).length
+    const clean = slips.filter((n) => n === 0).length
+    const played = slips.filter((n) => n !== null).length
     return (
       <div className="notice">
-        <h1>{clean} of {tasks.length} clean</h1>
-        <p>{clean === tasks.length ? 'No slips at all. These lines come back later, at longer gaps.' : 'Lines with slips come back tomorrow.'}</p>
-        <ul className="recap">{tasks.map((t, n) => <li key={n}><span>{t.line.name}</span><b className={slips[n] ? 'bad' : 'good'}>{slips[n] ? `${slips[n]} ${slips[n] === 1 ? 'slip' : 'slips'}` : 'clean'}</b></li>)}</ul>
+        <h1>{played ? `${clean} of ${played} clean` : 'All skipped'}</h1>
+        <p>{!played ? 'Nothing was saved for skipped lines.' : clean === played ? 'No slips at all. These lines come back later, at longer gaps.' : 'Lines with slips come back tomorrow.'}</p>
+        <ul className="recap">{tasks.map((t, n) => <li key={n}><span>{t.line.name}</span><b className={slips[n] === null ? '' : slips[n] ? 'bad' : 'good'}>{slips[n] === null ? 'skipped' : slips[n] ? `${slips[n]} ${slips[n] === 1 ? 'slip' : 'slips'}` : 'clean'}</b></li>)}</ul>
         <div className="row"><button className="btn primary" onClick={again}>Practise more</button><a className="btn" href="/">All openings</a></div>
       </div>
     )
@@ -38,7 +40,7 @@ export function Train({ scope, side }: { scope: string; side?: Side }) {
 
 type Msg = { tone: 'good' | 'bad' | ''; text: string }
 
-function Drill({ task, index, total, onNext }: { task: Task; index: number; total: number; onNext: (slips: number) => void }) {
+function Drill({ task, index, total, onNext }: { task: Task; index: number; total: number; onNext: (slips: number | null) => void }) {
   const { line, side } = task
   const { settings } = useStore()
   const steps = useMemo(() => expand(line.moves), [line])
@@ -52,6 +54,7 @@ function Drill({ task, index, total, onNext }: { task: Task; index: number; tota
   const [rev, setRev] = useState(0)
   const [msg, setMsg] = useState<Msg>({ tone: '', text: '' })
   const [result, setResult] = useState<Card>()
+  const [auto, setAuto] = useState(false)
 
   const fen = ply ? steps[ply - 1].fen : START
   const next = steps[ply]
@@ -66,7 +69,7 @@ function Drill({ task, index, total, onNext }: { task: Task; index: number; tota
   }, [mine, show, hint, next])
 
   const advance = useCallback((to: number) => { setPly(to); setTries(0); setHint(0) }, [])
-  const restart = useCallback((p: 'learn' | 'recall') => { setPhase(p); advance(first); setSlips(0); setMsg({ tone: '', text: '' }); setResult(undefined) }, [advance, first])
+  const restart = useCallback((p: 'learn' | 'recall') => { setPhase(p); advance(first); setSlips(0); setAuto(false); setMsg({ tone: '', text: '' }); setResult(undefined) }, [advance, first])
 
   // The opponent answers from the line.
   useEffect(() => {
@@ -95,12 +98,29 @@ function Drill({ task, index, total, onNext }: { task: Task; index: number; tota
       advance(ply + 1)
       return
     }
+    setAuto(false)
     sound.wrong()
     setRev((r) => r + 1)
     setTries((n) => n + 1)
     if (phase === 'recall' && tries === 0 && hint === 0) setSlips((n) => n + 1)
     setMsg({ tone: 'bad', text: v.book ? `${v.san} is a real move here (${v.book}), but not this line.` : `${v.san} is not in this line. Try again.` })
   }
+  /** Play my move for me. While learning it is free; from memory it counts as a slip. */
+  const forward = useCallback(() => {
+    if (!mine) return
+    if (phase === 'recall' && tries === 0 && hint === 0) setSlips((n) => n + 1)
+    sound.move(next.san)
+    setMsg({ tone: '', text: phase === 'recall' ? `${next.san} was the move. Counted as a slip.` : `${next.san}.` })
+    advance(ply + 1)
+  }, [mine, phase, tries, hint, next, ply, advance])
+  /** Back to my previous turn; the opponent's reply is undone with it. */
+  const lastTurn = (() => { let n = ply - 1; while (n >= first && (n % 2 === 0) !== (side === 'white')) n--; return n })()
+  const back = useCallback(() => { if (lastTurn < first || result) return; setAuto(false); setMsg({ tone: '', text: '' }); advance(lastTurn) }, [lastTurn, first, result, advance])
+  useEffect(() => {
+    if (!auto || !mine) return
+    const t = setTimeout(forward, 800)
+    return () => clearTimeout(t)
+  }, [auto, mine, forward])
   const askHint = useCallback(() => {
     if (!mine || phase === 'learn') return
     if (hint === 0 && tries === 0) setSlips((n) => n + 1)
@@ -111,11 +131,13 @@ function Drill({ task, index, total, onNext }: { task: Task; index: number; tota
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
       if (e.key === 'h') askHint()
+      else if (e.key === 'ArrowRight') { e.preventDefault(); setAuto(false); forward() }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); back() }
       else if (result && !onControl(e) && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onNext(slips) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [askHint, result, slips, onNext])
+  }, [askHint, forward, back, result, slips, onNext])
 
   const status = result ? '' : !next ? '' : mine ? (show ? `Play ${next.san}` : 'Your move') : 'Opponent is moving'
   return (
@@ -141,6 +163,12 @@ function Drill({ task, index, total, onNext }: { task: Task; index: number; tota
               ? <button className="btn" onClick={() => restart('recall')}>I know this, test me</button>
               : <><button className="btn" onClick={askHint} disabled={!mine || show}>{hint ? 'Show move' : 'Hint'}</button><button className="btn" onClick={() => restart('learn')}>Teach me again</button></>}
         </div>
+        {!result && <div className="row controls">
+          <Steps canBack={lastTurn >= first} canForward={mine} onFirst={() => { setAuto(false); advance(first) }} onBack={back} onForward={() => { setAuto(false); forward() }}
+            auto={auto} onAuto={phase === 'learn' ? () => setAuto(!auto) : undefined} />
+          <button className="btn" onClick={() => onNext(null)}>Skip line</button>
+        </div>}
+        {'note' in line && <p className="note">{(line as DeepLine).note}</p>}
         <ScoreSheet title="Score sheet" moves={line.moves} ply={ply} hideAfter={phase === 'recall' && !result ? ply : undefined} />
         <label className="check"><input id="skip" type="checkbox" checked={settings.skip} onChange={(e) => setSetting({ skip: e.target.checked })} />Skip the shared first moves of an opening, from the next line on</label>
       </div>

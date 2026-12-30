@@ -1,15 +1,51 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
-import { allLines, bookMoves, destsOf, expand, lineAt, START, type Side } from '../lib/book'
+import { allLines, bookMoves, destsOf, expand, lineAt, numbered, START, type Side } from '../lib/book'
 import { cardKey, update, useStore } from '../lib/store'
 import { link } from '../lib/route'
 import { sound } from '../lib/sound'
 import { Board, type Arrow } from '../components/Board'
 import { ScoreSheet } from '../components/ScoreSheet'
-import { SideToggle } from '../components/bits'
+import { Icon, Steps } from '../components/Icon'
+import { Engine, LEVELS } from '../lib/engine'
 
 const legal = (text: string): string[] => { try { return expand(text.split(' ').filter(Boolean)).map((m) => m.san) } catch { return [] } }
 const known = new Set(allLines.map((l) => l.id))
+
+/** Stockfish's view of the position: who is better, and the line it expects. Off until asked, as it downloads the engine. */
+function Check({ moves, fen }: { moves: string[]; fen: string }) {
+  const [on, setOn] = useState(false)
+  const [view, setView] = useState<{ fen: string; cp: number; line: string }>()
+  const [failed, setFailed] = useState(false)
+  const engine = useRef<Engine>(null)
+  useEffect(() => () => engine.current?.close(), [])
+  useEffect(() => {
+    if (!on) return
+    let live = true
+    const t = setTimeout(() => {
+      (engine.current ??= new Engine()).search(moves, { ...LEVELS[5], time: 1500 }, ({ cp }, pv) => {
+        if (!live) return
+        const c = new Chess(fen)
+        const sans: string[] = []
+        try { for (const u of pv.slice(0, 8)) sans.push(c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }).san) } catch { return }
+        setView({ fen, cp: moves.length % 2 ? -cp : cp, line: numbered([...moves, ...sans], moves.length) })
+      }).catch(() => { if (live) { setFailed(true); setOn(false) } })
+    }, 200)
+    return () => { live = false; clearTimeout(t) }
+  }, [on, fen, moves])
+  if (!on) return <button className="btn check-on" onClick={() => { setFailed(false); setOn(true) }}>{failed ? 'Engine did not load. Try again' : 'Ask Stockfish about this position'}</button>
+  const v = view?.fen === fen ? view : undefined
+  const over = new Chess(fen).isGameOver()
+  const score = !v ? '…' : Math.abs(v.cp) > 90_000 ? `Mate in ${Math.ceil((100_000 - Math.abs(v.cp)))}` : `${v.cp > 0 ? '+' : v.cp < 0 ? '−' : ''}${(Math.abs(v.cp) / 100).toFixed(1)}`
+  const words = !v ? 'Thinking' : Math.abs(v.cp) < 40 ? 'About equal' : `${v.cp > 0 ? 'White' : 'Black'} is ${Math.abs(v.cp) < 100 ? 'slightly better' : Math.abs(v.cp) < 250 ? 'clearly better' : 'winning'}`
+  return (
+    <div className="eval" role="status">
+      <span className="eval-bar"><i style={{ width: `${v ? 100 / (1 + Math.exp(-v.cp / 250)) : 50}%` }} /></span>
+      <p>{over ? <b>The game is over</b> : <><b>{score}</b> {words}</>}<button onClick={() => setOn(false)}>Turn off</button></p>
+      {v && !over && <p className="moves">{v.line}</p>}
+    </div>
+  )
+}
 
 export function Explore({ initial, initialSide }: { initial: string; initialSide: Side }) {
   const s = useStore()
@@ -79,17 +115,16 @@ export function Explore({ initial, initialSide }: { initial: string; initialSide
     <div className="split">
       <div className="stage">
         <Board fen={fen} side={side} last={at} check={at?.check} dests={dests} arrows={arrows} onMove={play} />
-        <div className="row stepper">
-          <button className="btn" onClick={() => go(0)} disabled={!ply}>Start</button>
-          <button className="btn" onClick={() => go(ply - 1)} disabled={!ply}>Back</button>
-          <button className="btn" onClick={() => go(ply + 1)} disabled={ply >= steps.length}>Forward</button>
+        <div className="row controls">
+          <Steps canBack={ply > 0} canForward={ply < steps.length} onFirst={() => go(0)} onBack={() => go(ply - 1)} onForward={() => go(ply + 1)} />
+          <button className="btn icon-btn" onClick={() => setSide(side === 'white' ? 'black' : 'white')} aria-label="Flip the board" title="Flip the board (F)"><Icon name="flip" /></button>
           <button className="btn" onClick={() => { setMoves([]); go(0) }} disabled={!moves.length}>Clear</button>
         </div>
       </div>
       <div className="side">
         <h1>{named ? named.line.name : ply ? 'Not a named opening' : 'Chess opening explorer'}</h1>
         <p className="meta">{named ? `${named.line.eco}${named.exact ? '' : ' · past the last named position'}` : 'Move the pieces, pick a book move or paste a PGN to find out which opening it is.'}</p>
-        <SideToggle side={side} onChange={setSide} />
+        <Check moves={played} fen={fen} />
         <div className="replies">
           <h2>Book moves</h2>
           <div>{!replies.length && <p className="empty">The book ends here. You can keep playing and save the line.</p>}

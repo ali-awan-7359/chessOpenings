@@ -11,12 +11,14 @@
     "test": "vitest run",
     "data": "node scripts/build-openings.mjs",
     "e2e": "node scripts/e2e.mjs",
-    "seo": "node scripts/seo.mjs"
+    "seo": "node scripts/seo.mjs",
+    "deep": "node scripts/check-deep.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.2",
     "@lichess-org/chessground": "^10.5.0",
     "chess.js": "^1.4.0",
+    "peerjs": "^1.5.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

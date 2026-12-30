@@ -8,7 +8,9 @@ const base = server.resolvedUrls.local[0]
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium' })
 
 const failures = []
+const only = process.argv[2] && new RegExp(process.argv[2])
 async function scenario(name, size, fn) {
+  if (only && !only.test(name)) return
   const ctx = await browser.newContext({ viewport: size })
   const page = await ctx.newPage()
   page.setDefaultTimeout(8000)
@@ -123,6 +125,93 @@ await Promise.all([
     assert.ok((await p.locator('.cell.now').innerText()).length > 0)
     assert.notEqual(await p.locator('.cell.now').innerText(), 'e4')
   }),
+  scenario('step buttons: watch, go back, skip', desktop, async (p) => {
+    await go(p, `practice?set=${line}&side=white`)
+    await says(p, 'Play e4')
+    await p.getByRole('button', { name: 'Forward', exact: true }).click()
+    await says(p, 'Play Nf3')
+    await p.getByRole('button', { name: 'Back', exact: true }).click()
+    await says(p, 'Play e4')
+    await p.getByRole('button', { name: 'Auto-play' }).click()
+    await says(p, 'Now play it from memory')
+    await p.keyboard.press('ArrowRight')
+    await says(p, 'Counted as a slip')
+    await p.getByRole('button', { name: 'Skip line' }).click()
+    await p.getByText('All skipped').waitFor()
+    await go(p, 'openings/ruy-lopez')
+    await p.locator('.deep .line', { hasText: 'Marshall' }).click()
+    await p.locator('.note', { hasText: 'lasting pressure' }).waitFor()
+    await p.getByRole('button', { name: 'To the start' }).click()
+    await p.getByRole('button', { name: 'Auto-play' }).click()
+    await p.locator('.cell.now', { hasText: 'Nf3' }).waitFor()
+    await p.getByRole('link', { name: 'Practise these' }).click()
+    await p.getByText('Line 1 of 5').waitFor()
+  }),
+  scenario('play the computer', desktop, async (p) => {
+    await go(p, 'play?opening=ruy-lopez&side=black')
+    await p.getByRole('button', { name: 'Beginner' }).click()
+    await p.getByRole('button', { name: '10 min' }).click()
+    await p.getByRole('button', { name: 'Start game' }).click()
+    await says(p, 'Your move')
+    // h5 leaves the book, so the reply comes from Stockfish.
+    await move(p, 'h7h5', 'black')
+    await p.locator('.cell').nth(6).filter({ hasText: /\w/ }).waitFor({ timeout: 25000 })
+    await says(p, 'Your move')
+    await p.getByRole('button', { name: 'Hint' }).click()
+    await p.locator('.cg-shapes line, .cg-shapes path').first().waitFor({ state: 'attached' })
+    await p.getByRole('button', { name: 'Take back' }).click()
+    assert.equal(await p.locator('.cell.now').innerText(), 'Bb5')
+    await p.reload()
+    await p.getByRole('button', { name: 'Continue' }).click()
+    await says(p, 'Your move')
+    await p.getByRole('button', { name: 'Resign' }).click()
+    await p.getByRole('button', { name: 'Yes, resign' }).click()
+    await says(p, 'You lost')
+  }),
+  scenario('same device: promotion and mate', desktop, async (p) => {
+    await go(p, 'play')
+    await p.getByRole('button', { name: 'Same device' }).click()
+    await p.getByRole('button', { name: 'Start game' }).click()
+    for (const m of ['a2a4', 'b7b5', 'a4b5', 'a7a6', 'b5a6', 'c8b7', 'a6b7', 'h7h6', 'b7a8']) { const n = await p.locator('button.cell').count(); await move(p, m); if (m !== 'b7a8') await p.waitForFunction((k) => document.querySelectorAll('button.cell').length > k, n) }
+    await p.getByRole('button', { name: 'knight' }).click()
+    await p.locator('.cell.now', { hasText: 'bxa8=N' }).waitFor()
+  }),
+  scenario('explorer engine check', desktop, async (p) => {
+    await go(p, 'explorer?m=e4+e5+Ke2')
+    await p.getByRole('button', { name: 'Ask Stockfish' }).click()
+    await p.locator('.eval', { hasText: /Black is/ }).waitFor({ timeout: 25000 })
+  }),
+  scenario('two friends: invite, moves, reload, draw, rematch', desktop, async (host) => {
+    const other = await browser.newContext({ viewport: { width: 390, height: 844 } })
+    try {
+      const guest = await other.newPage()
+      for (const x of [host, guest]) x.setDefaultTimeout(25000)
+      await go(host, 'play')
+      await host.getByRole('button', { name: 'A friend' }).click()
+      await host.getByRole('button', { name: 'White', exact: true }).click()
+      await host.getByRole('button', { name: '5 min', exact: true }).click()
+      await host.getByRole('button', { name: 'Create a game link' }).click()
+      await guest.goto(await host.locator('#invite').inputValue())
+      await says(host, 'Your move'); await says(guest, 'Your friend’s move')
+      await move(host, 'e2e4'); await says(guest, 'Your move')
+      await move(guest, 'c7c5', 'black'); await says(host, 'Your move')
+      assert.equal(await host.locator('h1').innerText(), 'Sicilian Defense')
+      await guest.reload()
+      await guest.locator('.cell.now', { hasText: 'c5' }).waitFor()
+      await says(guest, 'Your friend’s move'); await says(host, 'Your move')
+      await move(host, 'g1f3'); await says(guest, 'Your move')
+      await host.getByRole('button', { name: 'Offer draw' }).click()
+      await guest.getByRole('button', { name: 'Accept draw' }).click()
+      await says(host, 'Draw'); await says(guest, 'agreement')
+      await guest.getByRole('button', { name: 'Rematch, swap sides' }).click()
+      await host.getByRole('button', { name: 'Accept rematch' }).click()
+      await says(guest, 'Your move'); await says(host, 'Your friend’s move')
+      const third = await (await browser.newContext()).newPage()
+      await third.goto(host.url())
+      await third.getByText('This game is full').waitFor({ timeout: 25000 })
+      await third.context().close()
+    } finally { await other.close() }
+  }),
   scenario('quiz runs to the end', desktop, async (p) => {
     await go(p, 'name-the-opening')
     for (let i = 0; i < 40; i++) {
@@ -135,9 +224,9 @@ await Promise.all([
     await p.getByRole('button', { name: 'Play again' }).click()
     await p.getByRole('heading', { name: 'Name this opening' }).waitFor()
   }),
-  ...[[1440, 900], [1024, 700], [720, 900], [375, 740]].map(([width, height]) =>
-    scenario(`layout fits at ${width}px`, { width, height }, async (p) => {
-      for (const h of ['', 'openings/ruy-lopez', 'openings/sicilian-defense/najdorf-variation', 'practice', 'explorer', 'name-the-opening', 'progress', 'openings/nope', 'practice?set=due']) {
+  ...[[1440, 900], [1024, 700], [720, 900], [375, 667], [320, 568], [844, 390]].map(([width, height]) =>
+    scenario(`layout fits at ${width}×${height}`, { width, height }, async (p) => {
+      for (const h of ['', 'openings/ruy-lopez', 'openings/sicilian-defense/najdorf-variation', 'practice', 'explorer', 'name-the-opening', 'progress', 'openings/nope', 'practice?set=due', 'play']) {
         await go(p, h)
         await p.locator('main > *').first().waitFor()
         await p.waitForTimeout(150)
@@ -150,7 +239,7 @@ await Promise.all([
         assert.ok(r.nav <= 0, `${h} menu is cut off by ${r.nav}`)
         assert.deepEqual(r.clipped, [], h)
         if (r.board) {
-          assert.ok(Math.abs(r.board[0] - r.board[1]) < 1 && r.board[0] > 250, `${h} board ${r.board}`)
+          assert.ok(Math.abs(r.board[0] - r.board[1]) < 1 && r.board[0] > 230, `${h} board ${r.board}`)
           assert.ok(r.board[2] <= height, `${h} board ends at ${r.board[2]} of ${height}`)
           assert.ok(r.pieces > 10, h)
           assert.ok(Math.abs(r.inner - r.board[0]) < 0.5, `${h} squares ${r.inner} do not fill the frame ${r.board[0]}`)

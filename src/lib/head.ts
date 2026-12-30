@@ -59,6 +59,11 @@ export function headFor(url: string): Head {
     description: 'A free chess openings quiz. Look at the board, pick the right name from four, and see how far three lives take you. Openings and harder variations.',
     ld: [crumbs([['Chess openings', '/'], ['Name the opening', '/name-the-opening']])],
   }
+  if (r.page === 'play') return {
+    title: 'Play chess free: against Stockfish or a friend', path: '/play', index: true,
+    description: 'Play chess in your browser, free. Six Stockfish strengths, or send a friend a link. Start from any opening. No sign-up and no app.',
+    ld: [crumbs([['Chess openings', '/'], ['Play chess', '/play']])],
+  }
   // Personal pages: useful to people, nothing for a search engine.
   if (r.page === 'practice') return { title: `Practice · ${NAME}`, path: '/practice', index: false, description: 'Practise chess openings from memory.', ld: [] }
   if (r.page === 'progress') return { title: `Progress · ${NAME}`, path: '/progress', index: false, description: 'Your chess opening progress.', ld: [] }
@@ -66,7 +71,7 @@ export function headFor(url: string): Head {
 }
 
 export const pages: string[] = [
-  '/', '/explorer', '/name-the-opening', '/practice', '/progress',
+  '/', '/play', '/explorer', '/name-the-opening', '/practice', '/progress',
   ...families.map((f) => `/openings/${f.slug}`),
   ...[...variationBySlug.keys()].map((k) => `/openings/${k}`),
 ]

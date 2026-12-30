@@ -31,6 +31,12 @@ export function interceptLinks() {
   })
 }
 
+/** Go to a page from code. */
+export function navigate(url: string) {
+  history.pushState(null, '', url)
+  window.dispatchEvent(new Event(EVENT))
+}
+
 export const link = {
   home: '/',
   opening: (slug: string) => `/openings/${slug}`,
@@ -38,4 +44,6 @@ export const link = {
   explore: (moves: string[] = [], side = 'white') => (moves.length ? `/explorer?${new URLSearchParams({ m: moves.join(' '), side })}` : '/explorer'),
   quiz: '/name-the-opening',
   progress: '/progress',
+  play: (opening?: string, side?: string) => (opening ? `/play?${new URLSearchParams(side ? { opening, side } : { opening })}` : '/play'),
+  room: (code: string) => `/play?game=${code}`,
 }

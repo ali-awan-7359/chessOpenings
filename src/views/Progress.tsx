@@ -13,7 +13,7 @@ export function Progress() {
   const file = useRef<HTMLInputElement>(null)
   const cards = Object.values(s.cards)
   // Counts every practised line, from either side, so the rows add up to the total above.
-  const rows = families.map((f) => ({ f, learned: f.lines.filter((l) => s.cards[cardKey(l.id, 'white')]).length + f.lines.filter((l) => s.cards[cardKey(l.id, 'black')]).length }))
+  const rows = families.map((f) => ({ f, learned: [...new Set([...f.lines, ...f.deep].map((l) => l.id))].flatMap((id) => [s.cards[cardKey(id, 'white')], s.cards[cardKey(id, 'black')]]).filter(Boolean).length }))
     .filter((r) => r.learned).sort((a, b) => b.learned - a.learned)
   const week = Array.from({ length: 14 }, (_, i) => { const d = new Date(now); d.setDate(d.getDate() - 13 + i); return { d, n: s.days[dayKey(d.getTime())] ?? 0 } })
   const top = Math.max(1, ...week.map((w) => w.n))

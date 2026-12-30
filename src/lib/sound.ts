@@ -3,6 +3,8 @@ import { getState } from './store'
 let ctx: AudioContext | undefined
 function knock(freq: number, len: number, gain: number, delay = 0, type: OscillatorType = 'triangle') {
   if (!getState().settings.sound) return
+  // Browsers block sound until the first click or key press.
+  if (!ctx && navigator.userActivation && !navigator.userActivation.hasBeenActive) return
   try {
     ctx ??= new AudioContext()
     if (ctx.state === 'suspended') void ctx.resume()

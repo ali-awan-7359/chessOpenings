@@ -1,4 +1,4 @@
-import { allLines, expand, familyBySlug, variationBySlug, popular, shuffle, trainable, toEpd, START, type Line, type Side } from './book'
+import { allLines, deepById, expand, familyBySlug, variationBySlug, popular, shuffle, trainable, toEpd, START, type Line, type Side } from './book'
 import { cardKey, isDue, type CustomLine, type State } from './store'
 
 export interface Task { line: Line; side: Side; skipTo: number }
@@ -21,7 +21,7 @@ export function order(lines: Line[], side: Side, s: State, now: number): Line[] 
 const lineById = new Map(allLines.map((l) => [l.id, l]))
 export function findLine(id: string, s: State): Line | undefined {
   const custom = s.custom.find((c) => c.moves === id)
-  return custom ? customToLine(custom) : lineById.get(id)
+  return custom ? customToLine(custom) : deepById.get(id) ?? lineById.get(id)
 }
 
 export function dueTasks(s: State, now: number): Task[] {
@@ -35,7 +35,7 @@ export function dueTasks(s: State, now: number): Task[] {
     })
 }
 
-/** scope: "due", "mix", "mine", "f:<slug>", "f:<slug>/<variation>" or "l:<moves>" */
+/** scope: "due", "mix", "mine", "d:<slug>" (deep lines), "f:<slug>", "f:<slug>/<variation>" or "l:<moves>" */
 export function buildSession(scope: string, side: Side | undefined, s: State, now = Date.now()): Task[] {
   if (scope === 'due') return dueTasks(s, now).slice(0, SESSION * 2)
   if (scope === 'mix')
@@ -44,6 +44,10 @@ export function buildSession(scope: string, side: Side | undefined, s: State, no
       return lines.length ? [{ line: shuffle(lines)[0], side: f.side, skipTo: 0 }] : []
     })
   if (scope === 'mine') return s.custom.map((c) => ({ line: customToLine(c), side: c.side, skipTo: 0 }))
+  if (scope.startsWith('d:')) {
+    const f = familyBySlug.get(scope.slice(2))
+    return f ? f.deep.map((line) => ({ line, side: side ?? line.trap ?? f.side, skipTo: 0 })) : []
+  }
   if (scope.startsWith('l:')) {
     const line = findLine(scope.slice(2), s)
     const own = s.custom.find((c) => c.moves === scope.slice(2))?.side
