@@ -4,6 +4,8 @@ import { parseRoute } from './route'
 
 export const SITE = 'https://chessopens.vercel.app'
 export const NAME = 'Chess Openings Trainer'
+export const AUTHOR = { name: 'Muhammad Ali Awan', url: 'https://ali-awan.vercel.app' }
+const author = { '@type': 'Person', ...AUTHOR, sameAs: ['https://github.com/ali-awan-7359'] }
 export interface Head { title: string; description: string; path: string; index: boolean; ld: object[] }
 
 const count = allLines.length.toLocaleString('en-GB')
@@ -30,8 +32,8 @@ export function headFor(url: string): Head {
     title: `${NAME}: learn and practise every opening free`, path: '/', index: true,
     description: `Learn and practise chess openings free. ${count} named lines, from the Sicilian and Ruy Lopez to rare gambits, with spaced repetition. No sign-up.`,
     ld: [
-      { '@context': 'https://schema.org', '@type': 'WebSite', name: NAME, url: SITE + '/' },
-      { '@context': 'https://schema.org', '@type': 'WebApplication', name: NAME, url: SITE + '/', applicationCategory: 'GameApplication', operatingSystem: 'Any', browserRequirements: 'Requires JavaScript', description: 'Learn, drill and explore chess openings with spaced repetition.', offers: { '@type': 'Offer', price: '0', priceCurrency: 'GBP' } },
+      { '@context': 'https://schema.org', '@type': 'WebSite', name: NAME, url: SITE + '/', author },
+      { '@context': 'https://schema.org', '@type': 'WebApplication', name: NAME, url: SITE + '/', author, applicationCategory: 'GameApplication', operatingSystem: 'Any', browserRequirements: 'Requires JavaScript', description: 'Learn, drill and explore chess openings with spaced repetition.', offers: { '@type': 'Offer', price: '0', priceCurrency: 'GBP' } },
     ],
   }
   if (r.page === 'openings') {

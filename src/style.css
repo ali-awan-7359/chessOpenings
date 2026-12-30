@@ -43,7 +43,8 @@ section > h2 { margin-bottom: 14px }
 .lede { font-size: 17px; max-width: 56ch; text-wrap: pretty }
 .empty { color: var(--soft); padding: 12px 0 }
 .error { color: var(--bad) }
-footer { margin-top: 48px; color: var(--soft); font-size: 14px }
+footer { margin-top: 48px; color: var(--soft); font-size: 14px } footer + footer { margin-top: 8px }
+nav .by { margin-top: auto; padding: 0 14px; color: var(--soft); font-size: 13px; line-height: 1.5 } .app > nav .by a { display: block; min-height: 0; padding: 0; color: var(--ink); text-decoration: underline; background: none }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); text-decoration: none; font-weight: 600 }
 @media (hover: hover) { .btn:hover:not(:disabled) { border-color: var(--soft) } }
@@ -243,9 +244,11 @@ select { width: 100%; min-height: 48px; padding: 8px 14px; border-radius: 8px; b
 .eval-bar { display: block; height: 10px; border-radius: 5px; background: #060f0b; overflow: hidden; margin-bottom: 8px } .eval-bar i { display: block; height: 100%; background: var(--paper); transition: width .3s }
 .check-on { width: 100% }
 
+@media (min-width: 1161px) and (min-height: 561px) { footer.by { display: none } }
+main > .focus ~ .by { display: none }
 /* Laptops and landscape phones: a slim icon rail */
 @media (max-width: 1160px), (max-height: 560px) {
-  .app { grid-template-columns: 76px minmax(0, 1fr) }
+  .app { grid-template-columns: 76px minmax(0, 1fr) } nav .by { display: none }
   .app > nav { padding: 12px 6px; overflow-y: auto } .app > nav .logo { margin: 0 auto 10px }
   .app > nav a { flex: none; flex-direction: column; justify-content: center; gap: 3px; padding: 6px 2px; font-size: 12px; min-height: 52px }
 }

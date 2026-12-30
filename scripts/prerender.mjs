@@ -1,7 +1,7 @@
 // Writes one real HTML file per page, plus sitemap.xml, robots.txt and 404.html, into dist/.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { headFor, pages, render, SITE, NAME } from '../dist-ssr/entry-server.js'
+import { headFor, pages, render, SITE, NAME, AUTHOR } from '../dist-ssr/entry-server.js'
 
 const template = readFileSync('dist/index.html', 'utf8')
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -14,6 +14,7 @@ function html(url) {
   const h = headFor(url)
   const tags = [
     `<meta name="description" content="${esc(h.description)}" />`,
+    `<meta name="author" content="${esc(AUTHOR.name)}" />`,
     h.index ? '<meta name="robots" content="index, follow, max-image-preview:large" />' : '<meta name="robots" content="noindex, follow" />',
     ...(h.index ? [`<link rel="canonical" href="${SITE}${h.path}" />`] : []),
     ...Object.entries({ 'og:type': 'website', 'og:site_name': NAME, 'og:locale': 'en_GB', 'og:title': h.title, 'og:description': h.description, 'og:url': SITE + h.path,

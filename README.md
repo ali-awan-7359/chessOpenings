@@ -123,6 +123,8 @@ To host it on another domain, change `SITE` in `src/lib/head.ts` and `origin` in
 
 ## Credits and license
 
+Made by [Muhammad Ali Awan](https://ali-awan.vercel.app). It is built on:
+
 - [Lichess chess-openings](https://github.com/lichess-org/chess-openings): opening names and moves (CC0)
 - [Stockfish.js](https://github.com/nmrugg/stockfish.js): the chess engine (GPL-3.0)
 - [chessground](https://github.com/lichess-org/chessground): the board and pieces (GPL-3.0-or-later)
