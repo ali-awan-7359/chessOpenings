@@ -1,4 +1,4 @@
-import { allLines, expand, familyBySlug, popular, shuffle, trainable, toEpd, START, type Line, type Side } from './book'
+import { allLines, expand, familyBySlug, variationBySlug, popular, shuffle, trainable, toEpd, START, type Line, type Side } from './book'
 import { cardKey, isDue, type CustomLine, type State } from './store'
 
 export interface Task { line: Line; side: Side; skipTo: number }
@@ -35,7 +35,7 @@ export function dueTasks(s: State, now: number): Task[] {
     })
 }
 
-/** scope: "due", "mix", "mine", "f:<slug>" or "l:<moves>" */
+/** scope: "due", "mix", "mine", "f:<slug>", "f:<slug>/<variation>" or "l:<moves>" */
 export function buildSession(scope: string, side: Side | undefined, s: State, now = Date.now()): Task[] {
   if (scope === 'due') return dueTasks(s, now).slice(0, SESSION * 2)
   if (scope === 'mix')
@@ -49,9 +49,10 @@ export function buildSession(scope: string, side: Side | undefined, s: State, no
     const own = s.custom.find((c) => c.moves === scope.slice(2))?.side
     return line ? [{ line, side: side ?? own ?? 'white', skipTo: 0 }] : []
   }
-  const family = familyBySlug.get(scope.slice(2))
+  const variation = variationBySlug.get(scope.slice(2))
+  const family = variation ?? familyBySlug.get(scope.slice(2))
   if (!family) return []
-  const as = side ?? family.side
+  const as = side ?? (variation?.family ?? familyBySlug.get(scope.slice(2)))!.side
   return order(trainable(family.lines, as), as, s, now).slice(0, SESSION).map((line) => {
     const root = family.root
     const shared = line.id.startsWith(root.id + ' ') ? root.moves.length : 0

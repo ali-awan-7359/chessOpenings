@@ -96,7 +96,7 @@ export function update(fn: (s: State) => State) {
 if (typeof window !== 'undefined')
   window.addEventListener('storage', (e) => { if (e.key === KEY) { state = read(); emit() } })
 
-export const useStore = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, getState)
+export const useStore = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, getState, getState)
 
 export const setSetting = (patch: Partial<Settings>) => update((s) => ({ ...s, settings: { ...s.settings, ...patch } }))
 

@@ -64,6 +64,24 @@ export const families: Family[] = (() => {
 export const familyBySlug = new Map(families.map((f) => [f.slug, f]))
 export const popular = Object.keys(guides).map((n) => familyBySlug.get(slugify(n))!)
 
+export interface Variation { slug: string; name: string; family: Family; root: Line; lines: Line[]; ecos: string }
+export const groupName = (l: Line) => variationName(l).split(',')[0]
+/** Variations big enough for a page of their own, keyed "sicilian-defense/najdorf-variation". */
+export const variationBySlug = new Map<string, Variation>()
+for (const family of families) {
+  const groups = new Map<string, Line[]>()
+  for (const l of family.lines) groups.get(groupName(l))?.push(l) ?? groups.set(groupName(l), [l])
+  for (const [name, lines] of groups) {
+    if (lines.length < 4 || name === 'Main position') continue
+    const ecos = [...new Set(lines.map((l) => l.eco))].sort()
+    const slug = `${family.slug}/${slugify(name)}`
+    variationBySlug.set(slug, {
+      slug, name, family, lines, root: lines.find((l) => variationName(l) === name) ?? lines[0],
+      ecos: ecos.length > 1 ? `${ecos[0]}–${ecos[ecos.length - 1]}` : ecos[0],
+    })
+  }
+}
+
 const byEpd = new Map<string, Line>()
 for (const l of allLines) if (!byEpd.has(l.epd)) byEpd.set(l.epd, l)
 export const lineAt = (fen: string) => byEpd.get(toEpd(fen))

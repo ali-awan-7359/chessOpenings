@@ -87,8 +87,8 @@ export function Explore({ initial, initialSide }: { initial: string; initialSide
         </div>
       </div>
       <div className="side">
-        <h1>{named ? named.line.name : ply ? 'Not a named opening' : 'Explorer'}</h1>
-        <p className="meta">{named ? `${named.line.eco}${named.exact ? '' : ' · past the last named position'}` : 'Move the pieces, or pick a book move below.'}</p>
+        <h1>{named ? named.line.name : ply ? 'Not a named opening' : 'Chess opening explorer'}</h1>
+        <p className="meta">{named ? `${named.line.eco}${named.exact ? '' : ' · past the last named position'}` : 'Move the pieces, pick a book move or paste a PGN to find out which opening it is.'}</p>
         <SideToggle side={side} onChange={setSide} />
         <div className="replies">
           <h2>Book moves</h2>

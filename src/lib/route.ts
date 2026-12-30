@@ -1,18 +1,41 @@
 import { useSyncExternalStore } from 'react'
 
 export interface Route { page: string; arg: string; query: URLSearchParams; key: string }
-const safeDecode = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
-function parse(hash: string): Route {
-  const [path, search = ''] = hash.replace(/^#\/?/, '').split('?')
-  const [page = '', ...rest] = path.split('/')
-  return { page, arg: safeDecode(rest.join('/')), query: new URLSearchParams(search), key: hash }
+export function parseRoute(url: string): Route {
+  const [path, search = ''] = url.split('?')
+  const [page = '', ...rest] = path.replace(/^\/+|\/+$/g, '').split('/')
+  return { page, arg: rest.join('/'), query: new URLSearchParams(search), key: url }
 }
-export const useRoute = () => {
-  const hash = useSyncExternalStore((l) => { window.addEventListener('hashchange', l); return () => window.removeEventListener('hashchange', l) }, () => location.hash)
-  return parse(hash)
+
+/** The page being built, when rendering to HTML at build time. */
+let buildUrl = '/'
+export const setBuildUrl = (url: string) => { buildUrl = url }
+
+const EVENT = 'app:navigate'
+const subscribe = (l: () => void) => {
+  window.addEventListener('popstate', l)
+  window.addEventListener(EVENT, l)
+  return () => { window.removeEventListener('popstate', l); window.removeEventListener(EVENT, l) }
 }
+export const useRoute = () => parseRoute(useSyncExternalStore(subscribe, () => location.pathname + location.search, () => buildUrl))
+
+/** Plain links stay plain <a href>, so crawlers and new tabs work. This keeps ordinary clicks in the app. */
+export function interceptLinks() {
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    const a = (e.target as Element).closest?.('a')
+    if (!a || a.target || a.hasAttribute('download') || a.origin !== location.origin) return
+    e.preventDefault()
+    if (a.href !== location.href) history.pushState(null, '', a.href)
+    window.dispatchEvent(new Event(EVENT))
+  })
+}
+
 export const link = {
-  opening: (slug: string) => `#/o/${slug}`,
-  train: (scope: string, side?: string) => `#/train/${encodeURIComponent(scope)}${side ? `?side=${side}` : ''}`,
-  explore: (moves: string[] = [], side = 'white') => `#/explore?${new URLSearchParams({ m: moves.join(' '), side })}`,
+  home: '/',
+  opening: (slug: string) => `/openings/${slug}`,
+  train: (scope: string, side?: string) => `/practice?${new URLSearchParams(side ? { set: scope, side } : { set: scope })}`,
+  explore: (moves: string[] = [], side = 'white') => (moves.length ? `/explorer?${new URLSearchParams({ m: moves.join(' '), side })}` : '/explorer'),
+  quiz: '/name-the-opening',
+  progress: '/progress',
 }

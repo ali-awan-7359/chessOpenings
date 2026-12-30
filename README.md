@@ -1,5 +1,7 @@
 # Chess openings trainer
 
+Live at https://chessopens.vercel.app
+
 Learn and drill 3,865 named opening lines in the browser. No account, no server: progress is saved in your browser.
 
     npm install
@@ -15,11 +17,16 @@ Learn and drill 3,865 named opening lines in the browser. No account, no server:
 
 Keys: `H` hint, `Enter` next, arrow keys and `F` (flip) in the explorer, `1` to `4` in the quiz.
 
+## Search engines
+
+The build writes a real HTML page for every opening and larger variation, with its own title, description, canonical address and structured data, plus `sitemap.xml` and `robots.txt`. If the site moves to another domain, change `SITE` in `src/lib/head.ts` and `origin` in `scripts/seo.mjs`.
+
 ## Development
 
     npm test         # logic tests
     npm run build    # type check and build to dist/
     npm run e2e      # drives the built app in Chromium (set CHROMIUM to its path if needed)
+    npm run seo      # checks the built pages the way a crawler sees them
     npm run data     # rebuild src/data/openings.json from data/*.tsv
 
 Opening data: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0).

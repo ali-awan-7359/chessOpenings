@@ -20,7 +20,7 @@ export function Train({ scope, side }: { scope: string; side?: Side }) {
 
   const again = () => { setTasks(buildSession(scope, side, getState())); setI(0); setSlips([]); setRound(round + 1) }
   if (!tasks.length)
-    return <div className="notice"><h1>{scope === 'due' ? 'Nothing is due' : 'No lines here'}</h1><p>{scope === 'due' ? 'You are up to date. Learn something new, or come back tomorrow.' : 'This link does not match any line in the book.'}</p><div className="row"><a className="btn primary" href={link.train('mix')}>Mix of 10 lines</a><a className="btn" href="#/">All openings</a></div></div>
+    return <div className="notice"><h1>{scope === 'due' ? 'Nothing is due' : 'No lines here'}</h1><p>{scope === 'due' ? 'You are up to date. Learn something new, or come back tomorrow.' : 'This link does not match any line in the book.'}</p><div className="row"><a className="btn primary" href={link.train('mix')}>Mix of 10 lines</a><a className="btn" href="/">All openings</a></div></div>
   if (i >= tasks.length) {
     const clean = slips.filter((n) => !n).length
     return (
@@ -28,7 +28,7 @@ export function Train({ scope, side }: { scope: string; side?: Side }) {
         <h1>{clean} of {tasks.length} clean</h1>
         <p>{clean === tasks.length ? 'No slips at all. These lines come back later, at longer gaps.' : 'Lines with slips come back tomorrow.'}</p>
         <ul className="recap">{tasks.map((t, n) => <li key={n}><span>{t.line.name}</span><b className={slips[n] ? 'bad' : 'good'}>{slips[n] ? `${slips[n]} ${slips[n] === 1 ? 'slip' : 'slips'}` : 'clean'}</b></li>)}</ul>
-        <div className="row"><button className="btn primary" onClick={again}>Practise more</button><a className="btn" href="#/">All openings</a></div>
+        <div className="row"><button className="btn primary" onClick={again}>Practise more</button><a className="btn" href="/">All openings</a></div>
       </div>
     )
   }

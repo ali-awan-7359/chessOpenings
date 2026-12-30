@@ -23,11 +23,11 @@ button { cursor: pointer }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 
 .app { display: grid; grid-template-columns: 168px minmax(0, 1fr); min-height: 100dvh }
-nav { position: sticky; top: 0; height: 100dvh; padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; background: #102a21 }
-nav a { padding: 10px 14px; border-radius: 8px; text-decoration: none; color: var(--soft); font-weight: 600 }
-nav a:hover { color: var(--ink); background: var(--raised) }
-nav a[aria-current] { background: var(--paper); color: var(--pencil) }
-nav .logo { padding: 0; margin: 0 14px 16px; width: 40px; border-radius: 8px }
+.app > nav { position: sticky; top: 0; height: 100dvh; padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; background: #102a21 }
+.app > nav a { padding: 10px 14px; border-radius: 8px; text-decoration: none; color: var(--soft); font-weight: 600 }
+.app > nav a:hover { color: var(--ink); background: var(--raised) }
+.app > nav a[aria-current] { background: var(--paper); color: var(--pencil) }
+.app > nav .logo { padding: 0; margin: 0 14px 16px; width: 40px; border-radius: 8px }
 .logo i { display: block; width: 40px; height: 40px; border-radius: 8px; background: conic-gradient(var(--flag) 25%, var(--paper) 0 50%, var(--flag) 0 75%, var(--paper) 0) }
 main { padding: 28px clamp(16px, 3vw, 48px) 64px; max-width: 1360px; width: 100%; margin-inline: auto }
 main > section { margin-top: 40px }
@@ -80,6 +80,8 @@ cg-board square.check { background: radial-gradient(#f22 0, #e00a 30%, transpare
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, min(52vh, 44%)); gap: clamp(20px, 4vw, 64px); align-items: center }
 .hero h1 { font-size: clamp(36px, 5.4vw, 76px); font-weight: 850; font-stretch: 70% }
 .hero .moves { font-size: 20px; margin: 10px 0 14px }
+.today { margin-top: 18px; max-width: 56ch; color: var(--soft) } .today b { color: var(--ink) } .hero .today .moves { font-size: 16px }
+.crumbs { font-size: 14px; color: var(--soft); margin-bottom: -8px }
 .hero .row { margin-top: 24px }
 .hero-board { display: block; padding: 10px }
 .hero-board .mini { box-shadow: 0 0 0 10px #102a21, 0 10px 0 10px #0c2019 }
@@ -170,14 +172,14 @@ details { border-top: 1px solid var(--line); padding-top: 10px } summary { curso
 
 @media (max-width: 900px) {
   .app { display: block }
-  nav { height: auto; flex-direction: row; overflow-x: auto; padding: 8px 12px; z-index: 20; gap: 2px }
-  nav a { flex: none; padding: 9px 12px } nav .logo { display: none }
+  .app > nav { height: auto; flex-direction: row; overflow-x: auto; padding: 8px 12px; z-index: 20; gap: 2px }
+  .app > nav a { flex: none; padding: 9px 12px } .app > nav .logo { display: none }
   main { padding-top: 16px }
   .split { grid-template-columns: minmax(0, 1fr) }
   .stage { position: static; width: 100%; max-width: min(100%, 68dvh); margin-inline: auto }
 }
 @media (max-width: 600px) {
-  nav { padding: 6px 8px; justify-content: space-between } nav a { padding: 10px 8px; font-size: 15px; font-stretch: 85% }
+  .app > nav { padding: 6px 8px; justify-content: space-between } .app > nav a { padding: 10px 8px; font-size: 15px; font-stretch: 85% }
   .cg-wrap coords { font-size: 8px } .cg-wrap coords.files { line-height: 11px; height: 11px }
   .hero { grid-template-columns: minmax(0, 1fr) } .hero-board { order: -1; max-width: 320px; width: 100%; margin-inline: auto }
   .strip .btn { margin-left: 0; width: 100% }

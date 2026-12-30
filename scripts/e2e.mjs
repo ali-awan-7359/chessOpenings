@@ -19,7 +19,7 @@ async function scenario(name, size, fn) {
   catch (e) { failures.push(name); console.log(`FAIL ${name}\n${e.message}\n${errors.join('\n')}`) }
   await ctx.close()
 }
-const go = (page, hash) => page.goto(base + hash)
+const go = async (page, path) => { await page.goto(base + path); await page.locator('html[data-ready]').waitFor() }
 async function move(page, uci, side = 'white') {
   for (const sq of [uci.slice(0, 2), uci.slice(2, 4)]) {
     const b = await page.locator('cg-board').boundingBox()
@@ -34,7 +34,7 @@ const desktop = { width: 1440, height: 900 }
 
 await Promise.all([
   scenario('learn, then recall with a slip, then save', desktop, async (p) => {
-    await go(p, `#/train/${line}?side=white`)
+    await go(p, `practice?set=${line}&side=white`)
     for (const [san, m] of [['e4', 'e2e4'], ['Nf3', 'g1f3'], ['Bc4', 'f1c4']]) { await says(p, 'Play ' + san); await move(p, m) }
     await says(p, 'Now play it from memory')
     assert.equal(await p.locator('.cell.blank').count(), 5)
@@ -46,13 +46,13 @@ await Promise.all([
     await move(p, 'f1c4'); await says(p, 'Finished with 1 slip'); await says(p, 'tomorrow')
     await p.keyboard.press('Enter')
     await p.getByText('0 of 1 clean').waitFor()
-    await go(p, '#/progress')
+    await go(p, 'progress')
     await p.locator('.rows a', { hasText: 'Italian Game' }).waitFor()
     await p.reload()
     await p.locator('.rows a', { hasText: 'Italian Game' }).waitFor()
   }),
   scenario('black side, hint shows the move', desktop, async (p) => {
-    await go(p, `#/train/${encodeURIComponent('l:e4 c6')}?side=black`)
+    await go(p, `practice?set=${encodeURIComponent('l:e4 c6')}&side=black`)
     await p.getByRole('button', { name: 'I know this, test me' }).click()
     await says(p, 'Your move')
     await p.getByRole('button', { name: 'Hint' }).click()
@@ -74,8 +74,20 @@ await Promise.all([
     await p.getByRole('link', { name: 'Start practice' }).click()
     await p.getByText('Line 1 of 10').waitFor()
   }),
+  scenario('in-app links, back button and titles', desktop, async (p) => {
+    await go(p, '')
+    await p.evaluate(() => { window.alive = true })
+    await p.locator('.card', { hasText: 'Sicilian Defense' }).first().click()
+    await p.locator('.lines h2 a', { hasText: 'Najdorf Variation' }).click()
+    await p.getByRole('heading', { name: 'Sicilian Defense: Najdorf Variation', level: 1 }).waitFor()
+    assert.equal(new URL(p.url()).pathname, '/openings/sicilian-defense/najdorf-variation')
+    assert.match(await p.title(), /Najdorf/)
+    await p.goBack()
+    await p.getByRole('heading', { name: 'Sicilian Defense', level: 1, exact: true }).waitFor()
+    assert.ok(await p.evaluate(() => window.alive), 'a link reloaded the page')
+  }),
   scenario('explorer: play, save, paste, remove', desktop, async (p) => {
-    await go(p, '#/explore')
+    await go(p, 'explorer')
     await move(p, 'e2e4')
     await p.locator('.reply', { hasText: 'c5' }).first().click()
     await p.getByRole('heading', { name: 'Sicilian Defense', level: 1 }).waitFor()
@@ -88,14 +100,14 @@ await Promise.all([
     await p.locator('.cell.now', { hasText: 'Ke7' }).waitFor()
     await p.fill('#linename', 'Double Bongcloud'); await p.getByRole('button', { name: 'Save to your lines' }).click()
     await p.getByRole('link', { name: 'Practise this line' }).waitFor()
-    await go(p, '#/'); await p.getByRole('heading', { name: 'Double Bongcloud' }).click()
+    await go(p, ''); await p.getByRole('heading', { name: 'Double Bongcloud' }).click()
     await p.getByRole('button', { name: 'Remove from your lines' }).click()
     await p.locator('#linename').waitFor()
   }),
   scenario('drag, skip setting and due queue', desktop, async (p) => {
     const cards = { 'white:e4 e5 Nf3 Nc6 Bb5': { box: 1, due: 1, reps: 1, slips: 0, last: 1 } }
     await p.addInitScript((c) => localStorage.getItem('openings-trainer') ?? localStorage.setItem('openings-trainer', JSON.stringify({ cards: c, settings: { skip: true } })), cards)
-    await go(p, '#/train/due')
+    await go(p, 'practice?set=due')
     for (const [from, to, san] of [['e2', 'e4', 'e4'], ['g1', 'f3', 'Nf3'], ['f1', 'b5', 'Bb5']]) {
       await says(p, 'Your move')
       const b = await p.locator('cg-board').boundingBox()
@@ -106,13 +118,13 @@ await Promise.all([
     await says(p, 'Clean run'); await says(p, 'in 3 days')
     await p.getByRole('button', { name: 'Finish' }).click()
     await p.getByText('1 of 1 clean').waitFor()
-    await go(p, '#/train/' + encodeURIComponent('f:sicilian-defense'))
+    await go(p, 'practice?set=' + encodeURIComponent('f:sicilian-defense'))
     await says(p, 'Your move').catch(() => says(p, 'Play '))
     assert.ok((await p.locator('.cell.now').innerText()).length > 0)
     assert.notEqual(await p.locator('.cell.now').innerText(), 'e4')
   }),
   scenario('quiz runs to the end', desktop, async (p) => {
-    await go(p, '#/quiz')
+    await go(p, 'name-the-opening')
     for (let i = 0; i < 40; i++) {
       await p.keyboard.press('1')
       await p.locator('.coach').waitFor()
@@ -125,7 +137,7 @@ await Promise.all([
   }),
   ...[[1440, 900], [1024, 700], [720, 900], [375, 740]].map(([width, height]) =>
     scenario(`layout fits at ${width}px`, { width, height }, async (p) => {
-      for (const h of ['#/', '#/o/ruy-lopez', '#/train/mix', '#/explore', '#/quiz', '#/progress', '#/o/nope', '#/train/due']) {
+      for (const h of ['', 'openings/ruy-lopez', 'openings/sicilian-defense/najdorf-variation', 'practice', 'explorer', 'name-the-opening', 'progress', 'openings/nope', 'practice?set=due']) {
         await go(p, h)
         await p.locator('main > *').first().waitFor()
         await p.waitForTimeout(150)

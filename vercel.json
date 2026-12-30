@@ -1,0 +1,11 @@
+{
+  "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "chessopenings-lake.vercel.app" }],
+      "destination": "https://chessopens.vercel.app/:path*",
+      "permanent": true
+    }
+  ]
+}

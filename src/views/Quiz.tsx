@@ -7,7 +7,14 @@ import { sound } from '../lib/sound'
 import { Board } from '../components/Board'
 
 const LIVES = 3
+/** Questions are random, so the pre-built page only introduces the quiz; otherwise one question would flash and be swapped. */
 export function Quiz() {
+  return typeof window === 'undefined'
+    ? <div className="notice"><h1>Name this opening</h1><p>A chess openings quiz. Look at the board and pick the right name from four. You have three lives.</p></div>
+    : <Game />
+}
+
+function Game() {
   const { best } = useStore()
   const [level, setLevel] = useState<Level>('openings')
   const [q, setQ] = useState(() => ask('openings'))

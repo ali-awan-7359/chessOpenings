@@ -43,9 +43,9 @@ export function Library() {
     <>
       <header className="hero">
         <div className="hero-copy">
-          <h1>{today.name}</h1>
-          <p className="moves">{numbered(today.root.moves)}</p>
-          <p className="lede">{guides[today.name].idea}</p>
+          <h1>Practise chess openings</h1>
+          <p className="lede">Learn a line once, then play it from memory. {allLines.length.toLocaleString('en-GB')} named lines, free, no sign-up.</p>
+          <p className="today"><b>Today: {today.name}</b> <span className="moves">{numbered(today.root.moves)}</span><br />{guides[today.name].idea}</p>
           <div className="row">
             <a className="btn primary" href={link.train('f:' + today.slug)}>Practise today’s opening</a>
             <a className="btn" href={link.opening(today.slug)}>See its lines</a>

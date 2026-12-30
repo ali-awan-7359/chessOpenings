@@ -1,0 +1,72 @@
+import { allLines, families, familyBySlug, numbered, variationBySlug, type Family, type Variation } from './book'
+import { guides } from './guides'
+import { parseRoute } from './route'
+
+export const SITE = 'https://chessopens.vercel.app'
+export const NAME = 'Chess Openings Trainer'
+export interface Head { title: string; description: string; path: string; index: boolean; ld: object[] }
+
+const count = allLines.length.toLocaleString('en-GB')
+const lines = (n: number) => `${n} named ${n === 1 ? 'line' : 'lines'}`
+
+/** A factual opening sentence, built from the book. */
+export function summary(f: Family, v?: Variation): string {
+  const root = v?.root ?? f.root
+  const n = v?.lines.length ?? f.lines.length
+  const what = v ? `The ${v.name} is a branch of the ${f.name}` : `The ${f.name} is a chess opening`
+  return `${what} that ${v ? 'arises after' : 'starts'} ${numbered(root.moves)}. The book has ${lines(n)} in it (ECO ${v?.ecos ?? f.ecos}).`
+}
+
+const crumbs = (items: [string, string][]) => ({
+  '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+  itemListElement: items.map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: SITE + path })),
+})
+/** Search results cut long descriptions, so end on a whole word. */
+const clip = (s: string, n = 158) => (s.length <= n ? s : s.slice(0, s.lastIndexOf(' ', n - 1)).replace(/[\s.,;:]+$/, '') + '…')
+
+export function headFor(url: string): Head {
+  const r = parseRoute(url)
+  if (r.page === '' ) return {
+    title: `${NAME}: learn and practise every opening free`, path: '/', index: true,
+    description: `Learn and practise chess openings free. ${count} named lines, from the Sicilian and Ruy Lopez to rare gambits, with spaced repetition. No sign-up.`,
+    ld: [
+      { '@context': 'https://schema.org', '@type': 'WebSite', name: NAME, url: SITE + '/' },
+      { '@context': 'https://schema.org', '@type': 'WebApplication', name: NAME, url: SITE + '/', applicationCategory: 'GameApplication', operatingSystem: 'Any', browserRequirements: 'Requires JavaScript', description: 'Learn, drill and explore chess openings with spaced repetition.', offers: { '@type': 'Offer', price: '0', priceCurrency: 'GBP' } },
+    ],
+  }
+  if (r.page === 'openings') {
+    const [slug, sub] = r.arg.split('/')
+    const f = familyBySlug.get(slug)
+    const v = sub ? variationBySlug.get(r.arg) : undefined
+    if (f && (!sub || v)) {
+      const start = numbered((v?.root ?? f.root).moves)
+      const path = `/openings/${r.arg}`
+      const full = v ? `${f.name}: ${v.name}` : f.name
+      return {
+        title: [`${full} (${start.length < 26 ? start : v?.ecos ?? f.ecos}): moves and practice`, `${full}: moves and practice`, `${full}: moves`].find((t) => t.length <= 65) ?? full, path, index: true,
+        description: clip(`${full}: ${start}. ${!v && guides[f.name] ? guides[f.name].idea + ' ' : ''}See ${lines(v?.lines.length ?? f.lines.length)} on the board and practise them free.`),
+        ld: [crumbs([['Chess openings', '/'], [f.name, `/openings/${f.slug}`], ...(v ? [[v.name, path] as [string, string]] : [])])],
+      }
+    }
+  }
+  if (r.page === 'explorer') return {
+    title: 'Chess opening explorer: find an opening by its moves', path: '/explorer', index: true,
+    description: `Play moves on the board or paste a PGN to see which chess opening it is, plus every book reply. ${count} named lines, free.`,
+    ld: [crumbs([['Chess openings', '/'], ['Opening explorer', '/explorer']])],
+  }
+  if (r.page === 'name-the-opening') return {
+    title: 'Chess openings quiz: can you name the opening?', path: '/name-the-opening', index: true,
+    description: 'A free chess openings quiz. Look at the board, pick the right name from four, and see how far three lives take you. Openings and harder variations.',
+    ld: [crumbs([['Chess openings', '/'], ['Name the opening', '/name-the-opening']])],
+  }
+  // Personal pages: useful to people, nothing for a search engine.
+  if (r.page === 'practice') return { title: `Practice · ${NAME}`, path: '/practice', index: false, description: 'Practise chess openings from memory.', ld: [] }
+  if (r.page === 'progress') return { title: `Progress · ${NAME}`, path: '/progress', index: false, description: 'Your chess opening progress.', ld: [] }
+  return { title: `Page not found · ${NAME}`, path: '/404', index: false, description: 'This page does not exist.', ld: [] }
+}
+
+export const pages: string[] = [
+  '/', '/explorer', '/name-the-opening', '/practice', '/progress',
+  ...families.map((f) => `/openings/${f.slug}`),
+  ...[...variationBySlug.keys()].map((k) => `/openings/${k}`),
+]

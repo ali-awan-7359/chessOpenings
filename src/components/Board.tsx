@@ -18,7 +18,12 @@ interface Props {
   onMove?: (from: string, to: string) => void
 }
 
-export function Board({ fen, side, dests, last, check, arrows, rev, onMove }: Props) {
+/** At build time there is no DOM to drive, so the page gets a static diagram. */
+export function Board(props: Props) {
+  return typeof window === 'undefined' ? <MiniBoard fen={props.fen} side={props.side} /> : <LiveBoard {...props} />
+}
+
+function LiveBoard({ fen, side, dests, last, check, arrows, rev, onMove }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const api = useRef<Api>(null)
   const handler = useRef(onMove)
