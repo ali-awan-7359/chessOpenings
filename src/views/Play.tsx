@@ -4,14 +4,15 @@ import { Chess } from 'chess.js'
 import { families, popular, familyBySlug, numbered, lineAt, expand, slugify, familyName, type Side } from '../lib/book'
 import { bookReport, CLOCKS, end, flag, newGame, other, parseGame, pause, play, resume, takeBack, turnOf, type Game } from '../lib/game'
 import { bookReply, Engine } from '../lib/engine'
-import { BEST, botById, BOTS, habitMove, remark } from '../lib/bots'
+import { BEST, botOf, BOTS, GROUPS, habitMove, LOW, remark, TOP } from '../lib/bots'
 import { history, remember } from '../lib/history'
-import { merge, nextRound, receive, sideOf, type Msg, type Shared } from '../lib/netgame'
+import { addChat, merge, nextRound, receive, sideOf, type ChatLine, type Msg, type Shared } from '../lib/netgame'
 import { newCode, Room, type Status } from '../lib/room'
 import { link, navigate } from '../lib/route'
 import { sound } from '../lib/sound'
 import { Table } from '../components/Table'
 import { Icon } from '../components/Icon'
+import { Chat } from '../components/Chat'
 import { Avatar } from '../components/Avatar'
 import { Go, type Tool } from '../components/Focus'
 import { GameList } from './Review'
@@ -35,7 +36,7 @@ function loadPrefs(): Prefs {
   const p = (load(PREFS) ?? {}) as Partial<Prefs>
   return {
     mode: p.mode === 'friend' || p.mode === 'local' ? p.mode : 'bot',
-    level: botById.has(p.level ?? '') ? p.level! : 'beginner',
+    level: botOf(p.level ?? '') ? p.level! : 'beginner',
     side: p.side === 'white' || p.side === 'black' ? p.side : 'random',
     opening: p.opening && familyBySlug.has(p.opening) ? p.opening : '',
     clock: CLOCKS.some(([k]) => k === p.clock) ? p.clock! : 'none',
@@ -44,7 +45,7 @@ function loadPrefs(): Prefs {
 function loadSaved(): BotGame | null {
   const s = load(SAVED) as BotGame | null
   const game = s && parseGame(s.game)
-  if (!s || !game || !['white', 'black', 'both'].includes(s.me) || !botById.has(s.level)) return null
+  if (!s || !game || !['white', 'black', 'both'].includes(s.me) || !botOf(s.level)) return null
   return { ...s, id: typeof s.id === 'string' ? s.id : newCode(), game: pause(game.clock ? { ...game, clock: { ...game.clock, at: undefined } } : game, 0) }
 }
 
@@ -59,7 +60,9 @@ function Setup({ opening, side }: { opening?: string; side?: Side }) {
   const [p, setP] = useState<Prefs>(() => { const d = loadPrefs(); return { ...d, opening: opening && familyBySlug.has(opening) ? opening : d.opening, side: side ?? d.side } })
   const [saved] = useState(() => { const g = loadSaved(); return g?.game.outcome ? null : g })
   const [past] = useState(() => history().slice(0, 5))
-  const bot = botById.get(p.level)!
+  const bot = botOf(p.level)!
+  const engine = bot.face === 'fish'
+  const tier = bot.rating < 800 ? GROUPS[0] : bot.rating < 1400 ? GROUPS[1] : bot.rating < 2000 ? GROUPS[2] : GROUPS[3]
   const set = (patch: Partial<Prefs>) => setP({ ...p, ...patch })
   const chosen = familyBySlug.get(p.opening)
 
@@ -84,19 +87,23 @@ function Setup({ opening, side }: { opening?: string; side?: Side }) {
       <div className="setup-form">
         <h1>Play chess</h1>
         <p className="lede">Play a computer opponent or a friend. Start from move one, or straight from an opening you are learning.</p>
-        {saved && <div className="resume"><span>{saved.me === 'both' ? 'Same-device game' : `Game against ${botById.get(saved.level)!.name}`}, move {Math.floor(saved.game.moves.length / 2) + 1}</span><a className="btn primary" href={link.table}>Continue</a></div>}
+        {saved && <div className="resume"><span>{saved.me === 'both' ? 'Same-device game' : `Game against ${botOf(saved.level)!.name}`}, move {Math.floor(saved.game.moves.length / 2) + 1}</span><a className="btn primary" href={link.table}>Continue</a></div>}
         <div className="modes" role="group" aria-label="Opponent">
-          {([['bot', 'bot', 'Computer', 'Twelve bots to beat'], ['friend', 'friend', 'A friend', 'Send them a link'], ['local', 'device', 'Same device', 'Take turns here']] as const).map(([m, icon, t, d]) => (
+          {([['bot', 'bot', 'Computer', `${BOTS.length} bots to beat`], ['friend', 'friend', 'A friend', 'Send them a link'], ['local', 'device', 'Same device', 'Take turns here']] as const).map(([m, icon, t, d]) => (
             <button key={m} aria-pressed={p.mode === m} onClick={() => set({ mode: m })}><Icon name={icon} /><b>{t}</b><small>{d}</small></button>
           ))}
         </div>
         {p.mode === 'bot' && (
           <section className="bots" aria-label="Choose a bot">
-            <div className="bot-now"><Avatar bot={bot} size={72} /><div><h2>{bot.name}</h2><p>{bot.about}</p></div></div>
-            {(['Just for fun', 'Learning', 'Serious'] as const).map((group) => (
+            <div className="bot-now"><Avatar bot={bot} size={84} /><div><h2>{bot.name} <span className="rating">{bot.rating}</span></h2>
+              <p className="tier"><span className="pips" aria-hidden="true">{GROUPS.map((g, i) => <i key={g} className={i <= GROUPS.indexOf(tier) ? 'on' : ''} />)}</span>{tier}</p><p>{bot.about}</p></div></div>
+            {engine && <label className="strength">Strength <b>{bot.rating >= TOP ? 'Full' : bot.rating}</b>
+              <input type="range" min={LOW} max={TOP} step={100} value={bot.rating} onChange={(e) => { const n = Number(e.target.value); set({ level: n >= TOP ? 'full' : `e${n}` }) }} /></label>}
+            {GROUPS.map((group) => (
               <div key={group} role="group" aria-label={group}><h3>{group}</h3>
-                <div className="bot-row">{BOTS.filter((b) => b.group === group).map((b) => <button key={b.id} aria-pressed={b.id === p.level} onClick={() => set({ level: b.id })}><Avatar bot={b} size={48} />{b.name}</button>)}</div></div>
+                <div className="bot-row">{BOTS.filter((b) => b.group === group).map((b) => <button key={b.id} aria-label={b.name} aria-description={`Rated about ${b.rating}`} aria-pressed={b.id === p.level || (engine && b.id === 'full')} onClick={() => set({ level: b.id })}><Avatar bot={b} size={56} /><b>{b.name}</b><small>{b.rating}</small></button>)}</div></div>
             ))}
+            <p className="meta">Ratings are estimates on chess.com’s rapid scale. Pick Stockfish to choose an exact strength.</p>
           </section>
         )}
         {p.mode !== 'local' && seg<Pick>('You play', p.side, [['white', 'White'], ['random', 'Random'], ['black', 'Black']], (v) => set({ side: v }))}
@@ -155,7 +162,7 @@ function Solo({ initial }: { initial: BotGame }) {
   const [tried, setTried] = useState(0)
   const [sure, setSure] = useState(false)
   const engine = useRef<Engine>(null)
-  const bot = botById.get(initial.level)!
+  const bot = botOf(initial.level)!
   const its = me === 'both' ? undefined : other(me)
   const thinking = !!its && !g.outcome && turnOf(g) === its
   const name = useName(g.moves)
@@ -172,12 +179,12 @@ function Solo({ initial }: { initial: BotGame }) {
   }, [over])
   useEffect(() => { if (g.outcome && g.moves.length > g.start) remember({ id, moves: g.moves.join(' '), me, ...names, outcome: g.outcome, date: Date.now() }) }, [g, id, me, names])
 
-  const make = useCallback((san: string) => { sound.move(san); setArrows([]); setG((x) => play(x, san, Date.now()) ?? x) }, [])
+  const make = useCallback((san: string, theirs = false) => { sound.move(san, theirs); setArrows([]); setG((x) => play(x, san, Date.now()) ?? x) }, [])
   useEffect(() => {
     if (!thinking || !its) return
     let live = true
     const began = Date.now()
-    const answer = (san: string) => setTimeout(() => { if (live) make(san) }, Math.max(0, 500 - (Date.now() - began)))
+    const answer = (san: string) => setTimeout(() => { if (live) make(san, true) }, Math.max(0, 500 - (Date.now() - began)))
     const quick = habitMove(bot, g.moves) ?? bookReply(g.moves, initial.opening || (bot.favourite?.[its] ?? ''), Math.random, Math.max(bot.book, initial.opening && bot.book ? 10 : 0))
     if (quick) answer(quick)
     else (engine.current ??= new Engine()).search(g.moves, bot.level).then((uci) => {
@@ -205,7 +212,7 @@ function Solo({ initial }: { initial: BotGame }) {
   ]
   return (
     <Table game={g} me={me} names={names} arrows={arrows} onMove={(san) => { setSure(false); make(san) }} onFlag={(s) => setG((x) => flag(x, s, Date.now()))}
-      title={name ?? 'New game'} exit={link.play()} tools={tools} faces={its ? { [its]: <Avatar bot={bot} size={32} /> } : undefined}>
+      title={name ?? 'New game'} exit={link.play()} tools={tools} faces={its ? { [its]: <Avatar bot={bot} size={32} /> } : undefined} notes={its ? { [its]: String(bot.rating) } : undefined}>
       {over ? <Ending game={g} me={me} names={names} says={says}><button className="btn" onClick={again}>{me === 'both' ? 'Play again' : 'Rematch'}</button><a className="btn" href={link.play()}>New game</a></Ending>
         : sure ? <Sure onNo={() => setSure(false)} onYes={() => setG((x) => end(x, { winner: other(me === 'both' ? turnOf(x) : me), reason: 'resignation' }, Date.now()))} />
         : <div className={`coach ${error ? 'bad' : ''}`} role="status">
@@ -225,7 +232,7 @@ const toSan = (fen: string | undefined, uci: string) => {
 /** Send time left, never a time of day: two devices' clocks can disagree. */
 const snapshot = (s: Shared): Msg => ({ t: 'sync', shared: { ...s, game: pause(s.game, Date.now()) } })
 
-interface Seat { host: boolean; me: string; guest?: string; shared?: Shared }
+interface Seat { host: boolean; me: string; guest?: string; shared?: Shared; chat?: ChatLine[] }
 function Online({ code }: { code: string }) {
   const key = 'room:' + code
   const seat = useRef<Seat>(null)
@@ -239,12 +246,19 @@ function Online({ code }: { code: string }) {
   const [sure, setSure] = useState(false)
   const [copied, setCopied] = useState(false)
   const room = useRef<Room>(null)
+  const [chat, setChat] = useState<ChatLine[]>(seat.current.chat ?? [])
+  // Beside the board there is room to keep it open; on a phone it waits behind its button.
+  const [talking, setTalking] = useState<'' | 'open' | 'typing'>(() => (matchMedia('(min-width: 901px) and (min-height: 561px)').matches ? 'open' : ''))
+  const [unread, setUnread] = useState(0)
+  const open = useRef(talking)
+  open.current = talking
+  const talk = useCallback((lines: ChatLine[]) => { seat.current = { ...seat.current!, chat: lines }; save(key, seat.current, 'session'); setChat(lines) }, [key])
 
   // The ref is the truth; messages can arrive between renders.
   const commit = useCallback((s: Shared) => {
     const before = latest.current
     if (before && s.round !== before.round) { setOffer({}); setSure(false); setNote('') }
-    if (before && s.game.moves.length > before.game.moves.length) { sound.move(s.game.moves.at(-1)); setOffer((o) => ({ ...o, draw: undefined })); setNote('') }
+    if (before && s.game.moves.length > before.game.moves.length) { sound.move(s.game.moves.at(-1), true); setOffer((o) => ({ ...o, draw: undefined })); setNote('') }
     if (s.game.outcome && !before?.game.outcome) {
       sound.done()
       const mine = sideOf(s, seat.current!.host)
@@ -262,6 +276,13 @@ function Online({ code }: { code: string }) {
     const onMessage = (m: Msg) => {
       const s = latest.current
       if (m.t === 'sync') { const next = merge(s, m.shared, Date.now()); if (next !== s || !s) commit({ ...next, game: resume(next.game, Date.now()) }); return }
+      if (m.t === 'chat') {
+        const was = seat.current!.chat ?? [], now = addChat(was, m.text, false, m.id)
+        if (now === was) return
+        talk(now)
+        if (!open.current) { setUnread((n) => n + 1); setNote(`“${now.at(-1)!.text}”`) }
+        return
+      }
       if (!s) return
       if (m.t === 'draw' && m.round === s.round && !s.game.outcome) {
         if (m.a === 'offer') setOffer((o) => ({ ...o, draw: 'theirs' }))
@@ -284,12 +305,14 @@ function Online({ code }: { code: string }) {
     const r = new Room({
       code, host, me: seat.current!.me,
       seat: { get: () => seat.current!.guest ?? null, set: (id) => { seat.current = { ...seat.current!, guest: id }; save(key, seat.current, 'session') } },
-      onMessage, onOpen: () => { const s = latest.current; if (s) { commit({ ...s, game: resume(s.game, Date.now()) }); r.send(snapshot(latest.current!)) } },
+      onMessage, onOpen: () => { const s = latest.current; if (s) { commit({ ...s, game: resume(s.game, Date.now()) }); r.send(snapshot(latest.current!)) }
+        // Anything written while the link was down goes out now; what already arrived is ignored.
+        for (const l of (seat.current!.chat ?? []).filter((l) => l.mine).slice(-50)) r.send({ t: 'chat', id: l.id, text: l.text }) },
       onStatus: (st) => { setStatus(st); if (st === 'lost') edit((g) => pause(g, Date.now())) },
     })
     room.current = r
     return () => { r.close(); room.current = null }
-  }, [code, host, key, commit, edit])
+  }, [code, host, key, commit, edit, talk])
   const offers = useRef(offer)
   offers.current = offer
 
@@ -323,9 +346,11 @@ function Online({ code }: { code: string }) {
     commit({ ...s, game: next })
     send({ t: 'move', round, n: s.game.moves.length, san, left: next.clock?.[me] })
   }
-  const tools: Tool[] = g.outcome ? [] : [
+  const chatTool: Tool = { icon: 'chat', label: 'Chat', onClick: () => { setUnread(0); setTalking(talking ? '' : 'typing') }, on: !!talking, count: unread }
+  const tools: Tool[] = g.outcome ? [chatTool] : [
     { icon: 'flag', label: 'Resign', onClick: () => setSure(!sure), on: sure },
     { icon: 'half', label: 'Offer draw', onClick: () => { setOffer({ draw: 'mine' }); send({ t: 'draw', round, a: 'offer' }) }, off: !connected || !!offer.draw },
+    chatTool,
   ]
   const rematch = () => {
     if (offer.again === 'theirs') { send({ t: 'rematch', round, a: 'accept' }); const n = nextRound(shared); commit({ ...n, game: resume(n.game, Date.now()) }) }
@@ -343,6 +368,8 @@ function Online({ code }: { code: string }) {
         : <div className={`coach ${connected ? '' : 'bad'}`} role="status"><div>
           <strong>{!connected ? 'Connection lost' : turnOf(g) === me ? 'Your move' : 'Your friend’s move'}</strong>
           <span>{!connected ? 'Reconnecting. Clocks are paused.' : offer.draw === 'mine' ? 'Draw offered.' : note}</span></div></div>}
+      {talking && <Chat lines={chat} connected={connected} focus={talking === 'typing'} onClose={() => setTalking('')}
+        onSend={(text) => { const l = addChat(seat.current!.chat ?? [], text, true); const last = l.at(-1); talk(l); if (last) send({ t: 'chat', id: last.id, text: last.text }) }} />}
     </OnlineTable>
   )
 }

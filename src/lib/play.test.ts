@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bookReport, flag, material, newGame, outcomeOf, parseGame, pause, play, resume, takeBack, timeLeft, turnOf, type Game } from './game'
 import { bookReply, choose, parseInfo } from './engine'
-import { merge, nextRound, parseMsg, receive, type Shared } from './netgame'
+import { addChat, merge, nextRound, parseMsg, receive, type Shared } from './netgame'
 import { expand } from './book'
 
 const run = (g: Game, ...sans: string[]) => sans.reduce((x, s) => play(x, s, 0)!, g)
@@ -97,6 +97,15 @@ describe('online games', () => {
     expect(merge(b, a, 9)).toBe(b)
     expect(merge(undefined, b, 9).game.moves).toEqual(['e4'])
     expect(merge(b, nextRound(b), 9)).toMatchObject({ round: 2, hostSide: 'black' })
+  })
+  it('shows a chat message once, as plain text', () => {
+    expect(parseMsg({ t: 'chat', id: 5, text: 'hi' })).toEqual({ t: 'chat', id: 5, text: 'hi' })
+    for (const bad of [{ t: 'chat', id: 5, text: ' ' }, { t: 'chat', id: 5, text: 'x'.repeat(301) }, { t: 'chat', id: 'a', text: 'hi' }, { t: 'chat', id: 5, text: {} }]) expect(parseMsg(bad)).toBeNull()
+    const one = addChat([], 'a\n\u202eb', false, 5)
+    expect(one).toEqual([{ id: 5, mine: false, text: 'a b' }])
+    expect(addChat(one, 'again', false, 5)).toBe(one)
+    const two = addChat(addChat(one, 'x', true), 'y', true)
+    expect(two[2].id).toBeGreaterThan(two[1].id)
   })
   it('ends on resignation', () => expect(receive(shared(), { t: 'resign', round: 1 }, 'black', 0).game.outcome).toEqual({ winner: 'white', reason: 'resignation' }))
 })

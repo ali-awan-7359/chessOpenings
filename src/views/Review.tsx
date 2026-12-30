@@ -5,7 +5,8 @@ import { destsOf, expand, lineAt, numbered, START, type Side } from '../lib/book
 import { readPgn, replay } from '../lib/game'
 import { Engine } from '../lib/engine'
 import { analyseGame, evalText, isError, judgeTry, KINDS, winChance, type Kind, type Review } from '../lib/review'
-import { history, rememberAccuracy, type Past } from '../lib/history'
+import { combine, estimate } from '../lib/rating'
+import { history, rememberReview, type Past } from '../lib/history'
 import { link, navigate } from '../lib/route'
 import { sound } from '../lib/sound'
 import { Board, type Arrow } from '../components/Board'
@@ -19,7 +20,8 @@ export function ReviewPage({ query }: { query: URLSearchParams }) {
   const moves = useMemo(() => { const list = (m ?? '').split(' ').filter(Boolean); return list.length && list.length <= 600 && replay(list) ? expand(list).map((s) => s.san) : null }, [m])
   if (!moves) return <Landing broken={!!m} />
   const me = query.get('me')
-  return <Game moves={moves} me={me === 'white' || me === 'black' ? me : undefined} names={{ white: query.get('w')?.slice(0, 30) || 'White', black: query.get('b')?.slice(0, 30) || 'Black' }} />
+  const rating = (k: string) => { const n = Number(query.get(k)); return n >= 100 && n <= 3500 ? n : undefined }
+  return <Game moves={moves} white={rating('wr')} black={rating('br')} me={me === 'white' || me === 'black' ? me : undefined} names={{ white: query.get('w')?.slice(0, 30) || 'White', black: query.get('b')?.slice(0, 30) || 'Black' }} />
 }
 
 export function GameList({ games }: { games: Past[] }) {
@@ -40,9 +42,11 @@ function Landing({ broken }: { broken: boolean }) {
   const [pgn, setPgn] = useState('')
   const [error, setError] = useState(broken ? 'That review link is incomplete. Paste the game here instead.' : '')
   const [games] = useState(history)
+  const rated = games.flatMap((g) => (g.elo ? [g.elo] : []))
+  const level = rated.length > 1 ? combine(rated) : null
   const go = () => {
     const g = readPgn(pgn)
-    if (g) navigate(link.review(g.moves, { white: g.white, black: g.black }))
+    if (g) navigate(link.review(g.moves, { white: g.white, black: g.black, ratings: g.ratings }))
     else setError('Could not read that game. Copy the whole PGN, starting from move one.')
   }
   return (
@@ -56,6 +60,7 @@ function Landing({ broken }: { broken: boolean }) {
         <button className="btn primary big" disabled={!pgn.trim()}>Review this game</button>
       </form>
       <p className="meta">On chess.com, open a finished game, choose Share, then PGN. On Lichess, open the analysis board and copy the PGN at the bottom.</p>
+      {level && <div className="strip level"><div><b>{level.rating}</b><span>your level over {rated.length} reviewed games</span></div><p>Most likely between {level.low} and {level.high}, on chess.com’s rapid scale. Every game you review makes this more certain.</p></div>}
       {games.length > 0 && <section><h2>Games you played here</h2><GameList games={games} /></section>}
     </div>
   )
@@ -88,7 +93,7 @@ function Graph({ r, ply, onPick }: { r: Review; ply: number; onPick: (n: number)
 
 const ORDER: Kind[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder']
 
-function Game({ moves, me, names }: { moves: string[]; me?: Side; names: Record<Side, string> }) {
+function Game({ moves, me, names, white, black }: { moves: string[]; me?: Side; white?: number; black?: number; names: Record<Side, string> }) {
   const steps = useMemo(() => expand(moves), [moves])
   const [r, setR] = useState<Review>()
   const [done, setDone] = useState(0)
@@ -104,8 +109,8 @@ function Game({ moves, me, names }: { moves: string[]; me?: Side; names: Record<
   useEffect(() => {
     const stop = new AbortController()
     setFailed(false); setDone(0)
-    analyseGame(moves, (n) => { if (!stop.signal.aborted) setDone(n) }, stop.signal)
-      .then((x) => { if (!stop.signal.aborted) { setR(x); rememberAccuracy(moves.join(' '), x.accuracy) } })
+    analyseGame(moves, (share) => { if (!stop.signal.aborted) setDone(share) }, stop.signal)
+      .then((x) => { if (!stop.signal.aborted) { setR(x); const cps = x.evals.map((e) => e.cp); rememberReview(moves.join(' '), x.accuracy, { white: estimate(cps, 'white')?.rating, black: estimate(cps, 'black')?.rating }) } })
       .catch(() => { if (!stop.signal.aborted) setFailed(true) })
     return () => stop.abort()
   }, [moves, attempt])
@@ -122,6 +127,7 @@ function Game({ moves, me, names }: { moves: string[]; me?: Side; names: Record<
     const errors = pick(isError)
     return errors.length ? errors : pick((k) => k === 'inaccuracy')
   }, [r, me])
+  const elo = useMemo(() => { const cps = r?.evals.map((e) => e.cp); return cps && { white: estimate(cps, 'white', white), black: estimate(cps, 'black', black) } }, [r, white, black])
   const kinds = useMemo(() => r?.moves.map((m) => m.kind), [r])
   const nextKey = key.find((k) => k > ply)
   useEffect(() => {
@@ -163,7 +169,6 @@ function Game({ moves, me, names }: { moves: string[]; me?: Side; names: Record<
   }
 
   const name = useMemo(() => { for (let i = Math.min(steps.length, 40); i > 0; i--) { const l = lineAt(steps[i - 1].fen); if (l) return l.name } }, [steps])
-  const total = moves.length + 1
   const tools: Tool[] = [
     { icon: 'first', label: 'Start', onClick: () => go(0), off: !ply },
     { icon: 'back', label: 'Back', onClick: () => go(ply - 1), off: !ply },
@@ -187,7 +192,7 @@ function Game({ moves, me, names }: { moves: string[]; me?: Side; names: Record<
         </div>
       }>
       {failed ? <div className="coach bad" role="status"><div><strong>The review stopped</strong><span>Stockfish did not load. Check your connection.</span></div><button className="btn" onClick={() => setAttempt(attempt + 1)}>Try again</button></div>
-        : !r ? <div className="coach" role="status"><div><strong>Reviewing the game</strong><span>Position {Math.min(done + 1, total)} of {total}. You can step through the moves meanwhile.</span><Meter value={done} total={total} /></div></div>
+        : !r ? <div className="coach" role="status"><div><strong>Reviewing the game</strong><span>{done < 0.5 ? 'Judging every move.' : 'Taking a longer look at the close calls.'} You can step through the moves meanwhile.</span><Meter value={Math.round(done * 100)} total={100} /></div></div>
         : retry ? <div className={`coach ${retry.state === 'right' ? 'good' : retry.state === 'wrong' ? 'bad' : ''}`} role="status"><div>
             <strong>{{ ask: 'Find a better move', checking: `Checking ${retry.san}`, wrong: `${retry.san} is not it. Try again`, right: `${retry.san} works`, shown: `${now?.bestSan} was the move` }[retry.state]}</strong>
             <span>{retry.state === 'right' ? (retry.san === now?.bestSan ? 'That is Stockfish’s choice.' : `Good enough. Stockfish likes ${now?.bestSan}.`) : retry.state === 'shown' ? '' : `Instead of ${now?.san}. ${ply % 2 ? 'White' : 'Black'} to play.`}</span></div>
@@ -203,10 +208,13 @@ function Game({ moves, me, names }: { moves: string[]; me?: Side; names: Record<
           <thead><tr><th scope="col"><span className="sr">Rating</span></th>{(['white', 'black'] as const).map((s) => <th key={s} scope="col"><i className={`dot ${s}`} />{names[s]}</th>)}</tr></thead>
           <tbody>
             <tr className="acc"><th scope="row">Accuracy</th>{(['white', 'black'] as const).map((s) => <td key={s}>{r.accuracy[s]?.toFixed(1) ?? '–'}</td>)}</tr>
+            <tr className="acc elo"><th scope="row">Estimated Elo</th>{(['white', 'black'] as const).map((s) => { const e = elo?.[s]; return <td key={s}>{e ? <>{e.rating}<small>{e.low}–{e.high}</small></> : '–'}</td> })}</tr>
             {ORDER.filter((k) => r.counts.white[k] || r.counts.black[k]).map((k) => <tr key={k}><th scope="row"><Mark kind={k} />{KINDS[k].label}</th><td>{r.counts.white[k] ?? 0}</td><td>{r.counts.black[k] ?? 0}</td></tr>)}
           </tbody>
         </table>
-        <p className="meta">Accuracy is worked out from how much each move changes the winning chances. Other sites use their own formulas, so scores will differ a little.</p>
+        <p className="meta">{elo?.white || elo?.black
+          ? (elo.white?.known || elo.black?.known ? 'Estimated Elo starts from the ratings in the PGN and moves up or down with how well this game was played. ' : 'Estimated Elo is how strong this one game looked, on chess.com’s rapid scale. One game says only so much: for about two players in three, the real level is inside the smaller range. ')
+          : 'This game is too short to estimate an Elo. It needs eight moves from a player. '}Accuracy is worked out from how much each move changes the winning chances. Other sites use their own formulas, so scores will differ.</p>
       </>}
       <ScoreSheet title="Score sheet" moves={moves} ply={ply} onPick={go} kinds={kinds} />
     </Focus>

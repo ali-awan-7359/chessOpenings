@@ -63,7 +63,7 @@ export function headFor(url: string): Head {
   }
   if (r.page === 'play') return {
     title: 'Play chess free: against Stockfish or a friend', path: '/play', index: true,
-    description: 'Play chess in your browser, free. Twelve bots from hopeless to Stockfish, or send a friend a link. Start from any opening. No sign-up and no app.',
+    description: 'Play chess in your browser, free. 24 bots from hopeless to Stockfish, or send a friend a link. Start from any opening. No sign-up and no app.',
     ld: [crumbs([['Chess openings', '/'], ['Play chess', '/play']])],
   }
   if (r.page === 'review') return {

@@ -33,34 +33,73 @@ Free, with no account and no ads.
 
 ### Play
 
-Play one of twelve bots, send a friend a link, or share one device. Start from move one or from any opening, with or without a clock.
+Play one of 24 bots, send a friend a link, or share one device. Start from move one or from any opening, with or without a clock.
 
-| Just for fun | |
-|---|---|
-| **Pip** | Learned the rules this morning. |
-| **Dot** | Loves pawns and forgets the rest. |
-| **Bruno** | Takes anything he can reach. |
-| **Echo** | Copies your moves. Set a trap for that. |
-| **Queenie** | Brings her queen out early and never takes her home. |
+<details>
+<summary><b>Beginner</b>: Pip, Dot, Bruno, Echo, Mabel, Benji</summary>
 
-| Learning | |
-|---|---|
-| **Benji** | Knows the basics, still leaves pieces hanging. |
-| **Rosa** | Every game is a gambit. |
-| **Otis** | Sensible moves, with the odd slip. |
+| Bot | Rating | |
+|---|---|---|
+| **Pip** | 200 | Learned the rules this morning. Moves whatever is nearest. |
+| **Dot** | 300 | Loves pawns. Pushes them all, and forgets the rest. |
+| **Bruno** | 400 | Takes anything he can reach. Never asks why it was free. |
+| **Echo** | 500 | Copies your moves when it can. Set a trap for that. |
+| **Mabel** | 600 | Plays between rows of knitting. Drops a stitch now and then. |
+| **Benji** | 700 | Knows the basics and still leaves pieces hanging. |
 
-| Serious | |
-|---|---|
-| **Ingrid** | A steady club player, set to about 1900. |
-| **Viktor** | Punishes loose moves, set to about 2200. |
-| **Selene** | Very hard to beat, set to about 2600. |
-| **Stockfish** | No limits. |
+</details>
 
-The numbers are Stockfish's own strength settings, not chess.com or Lichess ratings.
+<details>
+<summary><b>Intermediate</b>: Queenie, Tariq, Rosa, Nilo, Otis, Freya</summary>
+
+| Bot | Rating | |
+|---|---|---|
+| **Queenie** | 800 | Her queen is out by move two and never goes home. |
+| **Tariq** | 900 | Plays on the bus. Quick moves, one eye on his stop. |
+| **Rosa** | 1000 | Gives up pawns for an attack. Every game is a gambit. |
+| **Nilo** | 1100 | Builds the London every single game. Every single one. |
+| **Otis** | 1200 | Plays sensible moves over coffee, with the odd slip. |
+| **Freya** | 1300 | Quiet for ten moves, then throws everything at your king. |
+
+</details>
+
+<details>
+<summary><b>Advanced</b>: Kenji, Amara, Luca, Ingrid, Priya, Hugo</summary>
+
+| Bot | Rating | |
+|---|---|---|
+| **Kenji** | 1400 | Swaps pieces early and trusts his endgames. |
+| **Amara** | 1500 | Solid as a wall with the French. Then the wall moves. |
+| **Luca** | 1600 | Knows his Sicilian and will tell you all about it. |
+| **Ingrid** | 1700 | A steady club player. Never in a hurry, rarely wrong. |
+| **Priya** | 1800 | Calculates everything twice, and enjoys it. |
+| **Hugo** | 1900 | Retired teacher. Marks your moves out of ten. |
+
+</details>
+
+<details>
+<summary><b>Master</b>: Viktor, Zofia, Selene, Idris, Orla, Stockfish</summary>
+
+| Bot | Rating | |
+|---|---|---|
+| **Viktor** | 2050 | Punishes loose moves. Smiles at none of them. |
+| **Zofia** | 2200 | Attacks with every piece at once. Sleeps very little. |
+| **Selene** | 2400 | Quiet, patient, very hard to beat. |
+| **Idris** | 2600 | Plays blindfold for fun. You will not notice. |
+| **Orla** | 2800 | World-class, and very polite about it. |
+| **Stockfish** | Full strength | The engine with no limits. Bring a friend. |
+
+</details>
+
+Every bot has its own face, favourite openings and things to say. Pick Stockfish to set an exact strength. Ratings are estimates on chess.com’s rapid scale.
+
+Games with a friend have a **chat**. Messages go straight from one browser to the other.
 
 ### Review your games
 
-Stockfish grades every move from Brilliant to Blunder, graphs the winning chances and gives both players an accuracy score. Jump to a mistake and try to find the better move yourself. It works on games you play here and on any PGN you paste in.
+Stockfish grades every move from Brilliant to Blunder, graphs the winning chances and gives both players an accuracy score. Close calls get a second, deeper look. Jump to a mistake and try to find the better move yourself. It works on games you play here and on any PGN you paste in.
+
+You also get an **estimated Elo**, on chess.com's rapid scale. It was fitted to about 27,000 rated games from the Lichess database. One game says only so much, so it comes with a range of about ±450, and the level worked out from all your reviewed games gets more certain as you add more.
 
 ### Themes
 
@@ -96,7 +135,7 @@ It is a static site built with React, TypeScript and Vite. There is no backend o
 
 - **Your data** stays in your browser's storage. You can back it up and restore it from the Progress page.
 - **Stockfish** runs on your own device, in a Web Worker. Weaker bots pick from its less accurate moves, and some have a habit of their own, such as grabbing pieces.
-- **Friend games** connect the two browsers directly over WebRTC. [PeerJS](https://peerjs.com)'s free public service introduces them, and relays the moves if a direct link is not possible. Both players need to keep the page open, and each player's browser can see the other's internet address.
+- **Friend games** connect the two browsers directly over WebRTC. [PeerJS](https://peerjs.com)'s free public service introduces them, and relays the moves and chat if a direct link is not possible. Both players need to keep the page open, and each player's browser can see the other's internet address.
 - **Search engines** get a real HTML page for every opening and larger variation, written at build time.
 
 | Path | What is there |
@@ -133,5 +172,8 @@ Made by [Muhammad Ali Awan](https://ali-awan.vercel.app). It is built on:
 - [Stockfish.js](https://github.com/nmrugg/stockfish.js): the chess engine (GPL-3.0)
 - [chessground](https://github.com/lichess-org/chessground): the board and pieces (GPL-3.0-or-later)
 - [chess.js](https://github.com/jhlywa/chess.js): the rules of chess (BSD-2-Clause)
+- [Lichess database](https://database.lichess.org): games behind the estimated Elo (CC0)
+- [ChessGoals](https://chessgoals.com/rating-comparison/): how Lichess and chess.com ratings compare
+- Piece sounds: recordings by JJTaynos on Freesound, [733927](https://freesound.org/s/733927/) and [733932](https://freesound.org/s/733932/) (CC0)
 
 This project is licensed under [GPL-3.0-or-later](LICENSE).

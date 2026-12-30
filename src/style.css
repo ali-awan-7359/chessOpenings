@@ -90,7 +90,7 @@ nav .by { margin-top: auto; padding: 0 14px; color: var(--soft); font-size: 13px
 .seg button[aria-pressed=true] { background: var(--pick); color: var(--pick-ink) }
 .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 7px; border: 1.5px solid var(--dim) }
 .dot.white { background: #fff } .dot.black { background: #111 }
-input:not([type=checkbox]):not([type=file]), textarea { width: 100%; min-height: 44px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--deep) }
+input:not([type=checkbox], [type=file], [type=range]), textarea { width: 100%; min-height: 44px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--deep) }
 ::placeholder { color: var(--soft); opacity: 1 }
 .check { display: flex; gap: 10px; align-items: center; min-height: 44px; font-size: 15px; color: var(--soft) }
 .check input { width: 20px; height: 20px; accent-color: var(--flag); flex: none }
@@ -331,14 +331,15 @@ main > .focus ~ .by { display: none }
 /* Bots */
 .bots { display: grid; gap: 16px } .bots h3 { font-size: 15px; margin-bottom: 8px; color: var(--soft) }
 .bot-now { display: flex; gap: 16px; align-items: center; padding: 14px 18px; border-radius: 10px; background: var(--paper); color: var(--pencil) } .bot-now h2 { font-size: 24px; margin-bottom: 2px }
-.bot-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px }
+.bot-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px } .bot-row b { font-size: 14px; line-height: 1.1 } .bot-row small { font-size: 12px; font-weight: 500; color: var(--soft); font-variant-numeric: tabular-nums }
 .bot-row button { display: grid; justify-items: center; gap: 6px; padding: 10px 2px 8px; border: 2px solid transparent; border-radius: 10px; background: var(--raised); font-size: 14px; font-weight: 600; transition: background .15s, transform .12s }
 .bot-row button:active { transform: scale(.95) } .bot-row button[aria-pressed=true] { border-color: var(--flag); background: var(--lift) }
 @media (hover: hover) { .bot-row button:hover { background: var(--lift) } }
-.avatar { position: relative; display: inline-block; flex: none; border-radius: 28%; overflow: hidden }
-.avatar .cg-wrap { position: absolute; inset: 6% 6% 2% } .avatar piece { width: 100%; height: 100% }
-.avatar i { position: absolute; z-index: 3; width: .15em; height: .15em; border-radius: 50%; border: .012em solid #111; background: radial-gradient(circle at 58% 60%, #111 0 38%, #fff 42%); top: .27em; left: .35em } .avatar i + i { left: .5em }
-.rook-face i { top: .42em } .bishop-face i { top: .4em } .queen-face i, .king-face i { top: .5em } .king-face i { top: .46em } .knight-face i { top: .33em; left: .32em } .knight-face i + i { left: .47em }
+.avatar { display: inline-block; flex: none; border-radius: 22%; overflow: hidden } .avatar svg { display: block }
+.rating { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--pencil); color: var(--paper); font-size: 15px; font-stretch: 100%; vertical-align: 3px }
+.tier { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; margin-bottom: 4px } .tier .pips { display: flex; gap: 3px } .tier .pips i { width: 18px; height: 6px; border-radius: 3px; background: var(--rule) } .tier .pips .on { background: var(--flag-dark) }
+.strength { display: grid; grid-template-columns: 1fr auto; gap: 6px; font-weight: 600 } .strength input { grid-column: 1 / -1; width: 100%; height: 32px; padding: 0; accent-color: var(--flag) }
+.note-by { margin: 0 6px 0 4px; font-size: 13px; color: var(--soft); font-variant-numeric: tabular-nums }
 .player .avatar { margin-right: 6px; border-radius: 8px }
 
 .ending { display: grid; gap: 12px; padding: 16px 18px; border-radius: 10px; background: var(--paper); color: var(--pencil) }
@@ -361,7 +362,8 @@ main > .focus ~ .by { display: none }
 .spot { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%; box-shadow: 0 0 0 2px var(--ground); pointer-events: none }
 .graph figcaption { display: flex; flex-wrap: wrap; gap: 0 6px; margin-top: 6px; font-size: 14px } .graph figcaption span { margin-left: auto; color: var(--soft); font-size: 13px }
 .tally { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums } .tally th, .tally td { padding: 7px 8px; border-top: 1px solid var(--line); text-align: center } .tally thead th { border: 0; font-size: 14px }
-.tally tbody th { text-align: left; font-weight: 500; padding-left: 0 } .tally th .mark { margin: 0 8px 0 0; min-width: 24px; height: 20px } .tally .acc td { font-size: 24px; font-weight: 800; font-stretch: 80% } .tally .acc th { font-weight: 700 }
+.tally tbody th { text-align: left; font-weight: 500; padding-left: 0 } .tally th .mark { margin: 0 8px 0 0; min-width: 24px; height: 20px } .tally .acc td { font-size: 24px; font-weight: 800; font-stretch: 80% } .tally .acc th { font-weight: 700 } .tally .elo td { line-height: 1.15 } .tally small { display: block; color: var(--soft); font-size: 12px; font-weight: 500; font-stretch: 100% }
+.strip.level { margin: 0 0 8px } .strip.level p { flex: 1 1 260px; font-size: 14px }
 
 /* The play screen. Desktop: board beside a panel that scrolls on its own. */
 .focus { --board: min(calc(100svh - 56px), 64vw - 120px); display: grid; grid-template: "stage top" auto "stage side" minmax(0, 1fr) "stage tools" auto / var(--board) minmax(300px, 1fr); gap: 16px clamp(20px, 3vw, 40px); height: calc(100svh - 56px) }
@@ -378,6 +380,13 @@ main:has(> .focus) { padding-block: 28px }
 .tools button:active:not(:disabled) { transform: scale(.94) } .tools button:disabled { color: var(--dim); cursor: default } .tools button[aria-pressed=true] { background: var(--pick); color: var(--pick-ink) } .tools .strong { background: var(--flag); color: var(--flag-ink) }
 @media (hover: hover) { .tools button:hover:not(:disabled, [aria-pressed=true]) { background: var(--lift) } .tools .strong:hover { background: var(--flag-lit) } }
 .strip-moves { display: none }
+.tools button { position: relative } .count { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--flag); color: var(--flag-ink); font-size: 12px; line-height: 18px }
+.chat { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--raised) }
+.chat header { display: flex; align-items: center; justify-content: space-between } .chat h2 { font-size: 17px } .chat .exit { width: 36px; height: 36px; margin: -6px -8px -6px 0; background: none }
+.log { display: flex; flex-direction: column; gap: 6px; height: 170px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin } .log p { max-width: 85%; align-self: flex-start; padding: 6px 11px; border-radius: 12px 12px 12px 3px; background: var(--deep); overflow-wrap: anywhere; font-size: 15px; line-height: 1.35 }
+.log .mine { align-self: flex-end; border-radius: 12px 12px 3px 12px; background: var(--pick); color: var(--pick-ink) } .log .meta { max-width: none; padding: 0; background: none }
+.quick { display: flex; gap: 6px; flex-wrap: wrap } .quick button { min-height: 34px; padding: 4px 11px; border: 1px solid var(--line); border-radius: 17px; background: none; font-size: 14px }
+.chat form { display: flex; gap: 8px } .chat form input { flex: 1; min-width: 0; width: auto; font-size: 16px }
 
 /* Phones and tablets: the whole screen, nothing scrolls but the panel, buttons under the thumb. */
 @media (max-width: 900px), (max-height: 560px) {
@@ -401,6 +410,10 @@ main:has(> .focus) { padding-block: 28px }
   .focus > .side { flex: 1 } .ending { gap: 8px; padding: 12px 14px }
   .with-bar { flex-direction: column; gap: 4px } .bar { width: 100%; height: 16px; border-radius: 0 } .bar i, .bar.black i { inset: 0 auto 0 0; height: 100%; width: var(--share) } .bar b { inset: 1px auto auto 6px; background: none }
 }
+@media (max-width: 900px), (max-height: 560px) {
+  .chat { position: fixed; z-index: 35; inset: calc(env(safe-area-inset-top) + 48px) 0 auto; height: min(340px, 46svh); border-radius: 0 0 14px 14px; box-shadow: 0 12px 30px rgb(0 0 0 / .45) } .log { flex: 1; height: auto; min-height: 0 }
+  .quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none } .quick button { flex: none }
+}
 @media (max-height: 560px) {
   .focus, .focus.table { --board: calc(100svh - 8px); grid-template-columns: var(--board) minmax(0, 1fr); padding-block: 4px; column-gap: 8px } .focus.table { --board: calc(100svh - 96px) } .focus.review { --board: calc(100svh + 26px) } .with-bar { padding-left: 6px }
   .focus .options { grid-template-columns: 1fr 1fr; gap: 8px } .focus .options button { padding: 6px 10px; font-size: 15px; line-height: 1.2 } .focus .options kbd { display: none }
@@ -408,10 +421,10 @@ main:has(> .focus) { padding-block: 28px }
 @media (max-width: 600px) {
   .options { grid-template-columns: 1fr 1fr; gap: 8px } .options button { min-height: 52px; padding: 6px 10px; font-size: 15px; line-height: 1.2 } .options kbd { display: none }
   .setup h1 + .lede, .modes small { display: none } .modes button { justify-items: center; text-align: center; padding: 10px 4px; font-size: 15px }
-  .bot-now { padding: 12px 14px } .bot-row { gap: 6px } .setup-form { gap: 18px }
+  .bot-now { padding: 12px 14px } .bot-row { gap: 6px; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)) } .setup-form { gap: 18px }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
 /* White's share is as light as the page here, so the graphs and light panels need an edge. */
 [data-theme=daylight] :is(.bar, .eval-bar, .graph > div) { box-shadow: 0 0 0 1px var(--line) }
-[data-theme=daylight] :is(.card, .strip, .sheet, .coach, .play-band a, .bot-now, .ending, .modes button, .bot-row button, .resume) { outline: 1px solid var(--line); outline-offset: -1px }
+[data-theme=daylight] :is(.card, .strip, .sheet, .coach, .chat, .play-band a, .bot-now, .ending, .modes button, .bot-row button, .resume) { outline: 1px solid var(--line); outline-offset: -1px }
 [data-theme=daylight] :is(a, button):focus-visible { outline: 3px solid var(--flag); outline-offset: 2px }

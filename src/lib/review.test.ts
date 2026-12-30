@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { play, newGame, readPgn } from './game'
-import { BOTS, habitMove, remark } from './bots'
-import { evalText, review, winChance, type Eval } from './review'
+import { BOTS, botOf, GROUPS, habitMove, remark } from './bots'
+import { Chess } from 'chess.js'
+import { borderline, evalText, isSacrifice, review, winChance, type Eval } from './review'
+import { combine, estimate, fromLichess, predict } from './rating'
+import { soundOf } from './sound'
 
 const ev = (cp: number, best?: string, second?: number): Eval => ({ cp, best, pv: best ? [best] : [], second })
 
@@ -21,6 +24,16 @@ describe('review', () => {
     const r = review(['e4', 'e5', 'Qg4', 'Nf6', 'Qf5', 'd6', 'Qxf6'], [ev(30, 'e2e4'), ev(30, 'e7e5'), ev(30, 'g1f3'), ev(-60, 'g8f6'), ev(-60, 'g4e2'), ev(-80, 'd7d6'), ev(-90, 'f5f3'), ev(-800, 'd8f6')])
     expect(r.moves[6].text).toContain('Qxf6 wins the queen')
   })
+  it('tells a real sacrifice from a trade', () => {
+    const last = (line: string) => { const c = new Chess(), l = line.split(' '), m = l.pop()!; l.forEach((x) => c.move(x)); return isSacrifice(c.fen(), m) }
+    const opera = 'e4 e5 Nf3 d6 d4 Bg4 dxe5 Bxf3 Qxf3 dxe5 Bc4 Nf6 Qb3 Qe7 Nc3 c6 Bg5 b5 Nxb5'
+    for (const line of [opera, opera + ' cxb5 Bxb5+ Nbd7 O-O-O Rd8 Rxd7 Rxd7 Rd1 Qe6 Bxd7+ Nxd7 Qb8+', 'e4 e5 Nf3 d6 Bc4 Bg4 Nc3 g6 Nxe5', 'e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 Nf3 Bb4 Bd3 O-O Bxh7+']) expect(last(line), line).toBe(true)
+    for (const line of ['e4 e5 Nf3 Nc6 Bb5 a6 Bxc6', 'e4 e5 Nf3 d6 d4 Nc6 dxe5 dxe5 Qxd8+', 'e4 e5 Nf3', 'e4 e5 f4']) expect(last(line), line).toBe(false)
+  })
+  it('takes a second look only at close calls', () => {
+    expect(borderline(['e4', 'e5'], [ev(30, 'd2d4'), ev(-25, 'c7c5'), ev(-25)])).toEqual([0, 1])
+    expect(borderline(['e4', 'e5'], [ev(30, 'e2e4'), ev(30, 'c7c5'), ev(35)])).toEqual([])
+  })
   it('keeps numbers sane', () => {
     expect(winChance(0)).toBe(50)
     expect(winChance(100_000)).toBeLessThanOrEqual(100)
@@ -34,7 +47,41 @@ describe('review', () => {
   })
 })
 
+describe('estimated Elo', () => {
+  it('matches the model it was fitted with', () => {
+    expect(predict([3.43399, 95.78325, 3.27897, 1.17721, 0.5, 0.83333, 0.03226, 0, 3.12825, 0.3871, 0.69315])).toBeCloseTo(1002.72, 0)
+    expect(predict([3.52636, 76.99725, 4.91049, 2.40946, 0.42424, 0.51515, 0.26471, 0.11765, 14.19823, 0.97059, 3.04452])).toBeCloseTo(859.62, 0)
+  })
+  const game = (drop: number) => Array.from({ length: 61 }, (_, i) => (i % 4 === 1 ? -drop : 20))
+  it('rates cleaner play higher, and says nothing about very short games', () => {
+    expect(estimate(game(10), 'white')!.rating).toBeGreaterThan(estimate(game(250), 'white')!.rating)
+    expect(estimate(game(10).slice(0, 12), 'white')).toBeNull()
+    const known = estimate(game(10), 'white', 1500)!
+    expect(known.known).toBe(true)
+    expect(Math.abs(known.rating - 1500)).toBeLessThan(700)
+  })
+  it('gets surer with more games', () => {
+    const few = combine([1400, 1400]), many = combine(Array(12).fill(1400))
+    expect(many.high - many.low).toBeLessThan(few.high - few.low)
+    expect(many.rating).toBeGreaterThan(few.rating)
+    expect(fromLichess(1905, false)).toBe(1655)
+  })
+})
+
+it('gives each kind of move its sound', () => {
+  expect(['e4', 'exd5', 'O-O', 'e8=Q', 'Qxf7#'].map((m) => soundOf(m))).toEqual(['move', 'capture', 'castle', 'promote', 'check'])
+  expect(soundOf('e4', true)).toBe('reply')
+})
+
 describe('bots', () => {
+  it('are sorted by strength, each in the right group', () => {
+    expect(BOTS.map((b) => b.rating)).toEqual(BOTS.map((b) => b.rating).sort((a, b) => a - b))
+    expect(new Set(BOTS.map((b) => b.id)).size).toBe(BOTS.length)
+    for (const g of GROUPS) expect(BOTS.filter((b) => b.group === g).length).toBeGreaterThan(3)
+    expect(botOf('e1500')).toMatchObject({ name: 'Stockfish', rating: 1500 })
+    expect(botOf('e9999')).toBeUndefined()
+    expect(botOf('nobody')).toBeUndefined()
+  })
   it('only ever play legal moves', () => {
     for (const bot of BOTS.filter((b) => b.habit)) for (let n = 0; n < 2; n++) {
       let g = newGame()

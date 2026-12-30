@@ -1,3 +1,4 @@
+import { fromLichess } from './rating'
 import { Chess } from 'chess.js'
 import { allLines, familyBySlug, lineAt, type Side } from './book'
 
@@ -131,13 +132,17 @@ export function parseGame(v: unknown): Game | null {
 }
 
 /** Read a PGN or a plain list of moves. Games that start from a set-up position are not supported. */
-export function readPgn(text: string): { moves: string[]; white?: string; black?: string } | null {
+export function readPgn(text: string): { moves: string[]; white?: string; black?: string; ratings?: Partial<Record<Side, number>> } | null {
   const chess = new Chess()
   try {
     chess.loadPgn(text)
     const h = chess.getHeaders()
     const moves = chess.history()
     const name = (n?: string) => (n && n !== '?' ? n.slice(0, 30) : undefined)
-    return h.FEN || !moves.length ? null : { moves, white: name(h.White), black: name(h.Black) }
+    // Lichess numbers run higher than chess.com's, so they are put on the same scale.
+    const lichess = /lichess/i.test(`${h.Site} ${h.Event}`), blitz = /blitz|bullet/i.test(h.Event ?? '')
+    const rated = (v?: string) => { const n = Number(v); return n >= 100 && n <= 3500 ? (lichess ? fromLichess(n, blitz) : n) : undefined }
+    const white = rated(h.WhiteElo), black = rated(h.BlackElo)
+    return h.FEN || !moves.length ? null : { moves, white: name(h.White), black: name(h.Black), ...((white || black) && { ratings: { white, black } }) }
   } catch { return null }
 }

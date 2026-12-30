@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { KINDS, type Kind } from '../lib/review'
 import { Icon, type IconName } from './Icon'
 
-export interface Tool { icon: IconName; label: string; /** Shown on the button when the label is too long for it. */ short?: string; onClick: () => void; off?: boolean; on?: boolean; strong?: boolean }
+export interface Tool { icon: IconName; label: string; /** Shown on the button when the label is too long for it. */ short?: string; onClick: () => void; off?: boolean; on?: boolean; strong?: boolean; /** Something new to see. */ count?: number }
 
 /**
  * The screen for anything played on a board. On a phone it fills the display and never scrolls as a page:
@@ -22,7 +22,7 @@ export function Focus({ exit, title, sub, right, stage, tools, children, classNa
       <div className="side">{children}</div>
       {!!tools?.length && (
         <div className="tools" role="toolbar" aria-label="Actions">
-          {tools.map((t) => <button key={t.label} className={t.strong ? 'strong' : ''} onClick={t.onClick} disabled={t.off} aria-pressed={t.on} aria-label={t.label}><Icon name={t.icon} /><span>{t.short ?? t.label}</span></button>)}
+          {tools.map((t) => <button key={t.label} className={t.strong ? 'strong' : ''} onClick={t.onClick} disabled={t.off} aria-pressed={t.on} aria-label={t.count ? `${t.label}, ${t.count} new` : t.label}><Icon name={t.icon} />{!!t.count && <b className="count">{t.count > 9 ? '9+' : t.count}</b>}<span>{t.short ?? t.label}</span></button>)}
         </div>
       )}
     </div>

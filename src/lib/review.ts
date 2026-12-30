@@ -42,12 +42,35 @@ function gain(chess: Chess, m: { from: string; to: string; san: string; piece: s
   chess.undo()
   return VALUE[m.captured] - (back ? VALUE[m.piece] : 0)
 }
-/** Does this move offer a piece the other side can win by force of capture? */
-function isSacrifice(before: string, san: string): boolean {
+/** Material the side to move wins on a square when both sides keep capturing there with their cheapest piece, and may stop. */
+function exchange(chess: Chess, sq: string): number {
+  const takes = chess.moves({ verbose: true }).filter((m) => m.to === sq && m.captured && (!m.promotion || m.promotion === 'q'))
+  if (!takes.length) return 0
+  const m = takes.reduce((a, b) => (VALUE[b.piece] < VALUE[a.piece] ? b : a))
+  chess.move(m.san)
+  const net = VALUE[m.captured!] - exchange(chess, sq)
+  chess.undo()
+  return Math.max(0, net)
+}
+/** The most the side to move can win by taking a piece, after what follows on that square. Pawns don't count: a knight for two is still a sacrifice. */
+const bestWin = (chess: Chess) => Math.max(0, ...[...new Set(chess.moves({ verbose: true }).filter((r) => r.captured && r.captured !== 'p').map((r) => r.to))].map((sq) => exchange(chess, sq)))
+/** Does this move give up a piece, or the exchange, for real? It must be free to take, and not won straight back. */
+export function isSacrifice(before: string, san: string): boolean {
   const chess = new Chess(before)
+  const checked = chess.inCheck()
+  if (chess.moves().length < 2) return false
   const m = chess.move(san)
+  // Running from a check while something else hangs is bad luck, not a sacrifice.
+  if (m.promotion || (checked && m.piece === 'k')) return false
   const got = m.captured ? VALUE[m.captured] : 0
-  return chess.moves({ verbose: true }).some((r) => r.captured && r.captured !== 'p' && gain(chess, r) - got >= 2)
+  return chess.moves({ verbose: true }).filter((r) => r.captured && r.captured !== 'p').some((r) => {
+    const lost = VALUE[r.captured!] - got
+    if (lost < 2) return false
+    chess.move(r.san)
+    const net = lost - bestWin(chess)
+    chess.undo()
+    return net >= 2
+  })
 }
 
 function sanOf(fen: string, uci: string) {
@@ -99,7 +122,8 @@ export function review(moves: string[], evals: Eval[]): Review {
     else if (loss >= 20) kind = 'blunder'
     else if (loss >= 10) kind = 'mistake'
     else if (loss >= 5) kind = 'inaccuracy'
-    else if (loss < 2 && after >= 50 && a.second !== undefined && winChance(a.second * own) < 95 && isSacrifice(fen, s.san)) kind = 'brilliant'
+    // Sound, not needed to win anyway, and not a way of losing more slowly.
+    else if ((isBest || loss < 1) && after >= 45 && a.second !== undefined && (isBest ? winChance(a.second * own) : before) < 85 && isSacrifice(fen, s.san)) kind = 'brilliant'
     else if (isBest && gap >= 12 && !(i && moves[i].includes('x') && steps[i - 1].to === s.to)) kind = 'great'
     else kind = isBest ? 'best' : loss < 2 ? 'excellent' : 'good'
     const best = !isBest && a.best ? sanOf(fen, a.best) : undefined
@@ -121,32 +145,50 @@ const toEval = (lines: Line[], ply: number): Eval => {
   return { cp: (lines[0]?.cp ?? 0) * own, best: lines[0]?.uci, pv: lines[0]?.pv ?? [], second: lines[1] && lines[1].cp * own }
 }
 const NODES = 180_000
+/** The second look, at moves close to the line between two grades. Phones look less deeply, to save time and battery. */
+const DEEP = 700_000, DEEP_PHONE = 360_000
+/** Positions around moves whose grade could tip either way. */
+export function borderline(moves: string[], evals: Eval[]): number[] {
+  const again = new Set<number>()
+  expand(moves).forEach((s, i) => {
+    const own = i % 2 ? -1 : 1
+    const loss = evals[i].best === s.from + s.to + (s.promotion ?? '') ? 0 : winChance(evals[i].cp * own) - winChance(evals[i + 1].cp * own)
+    if ([5, 10, 20].some((t) => Math.abs(loss - t) <= (loss < 10 ? 2 : 3.5))) again.add(i).add(i + 1)
+  })
+  return [...again]
+}
 const cache = new Map<string, Review>()
 
 /** Judge every position with a few engines side by side. */
-export async function analyseGame(moves: string[], onProgress: (done: number, total: number) => void, signal: AbortSignal): Promise<Review> {
+export async function analyseGame(moves: string[], onProgress: (share: number) => void, signal: AbortSignal): Promise<Review> {
   const key = moves.join(' ')
   const hit = cache.get(key)
   if (hit) return hit
   const total = moves.length + 1
   const evals: Eval[] = Array(total)
-  let next = 0, done = 0
   const over = outcomeOf(moves)
   // Leave room for the page itself; phones get two engines at most.
   const cores = navigator.hardwareConcurrency || 2
-  const size = Math.min(matchMedia('(pointer: coarse)').matches ? 2 : 4, Math.max(1, cores - 1), total)
+  const phone = matchMedia('(pointer: coarse)').matches
+  const size = Math.min(phone ? 2 : 4, Math.max(1, cores - 1), total)
   const engines = Array.from({ length: size }, () => new Engine())
   const stop = () => engines.forEach((e) => e.close())
   signal.addEventListener('abort', stop)
   try {
-    await Promise.all(engines.map(async (engine) => {
-      while (next < total && !signal.aborted) {
-        const i = next++
-        if (i === moves.length && over) evals[i] = { cp: over.winner ? (over.winner === 'white' ? 100_000 : -100_000) : 0, pv: [] }
-        else evals[i] = toEval(await engine.analyse(moves.slice(0, i), NODES), i)
-        onProgress(++done, total)
-      }
-    }))
+    const judge = async (list: number[], nodes: number, from: number, to: number) => {
+      let next = 0, done = 0
+      await Promise.all(engines.map(async (engine) => {
+        while (next < list.length && !signal.aborted) {
+          const i = list[next++]
+          if (i === moves.length && over) evals[i] = { cp: over.winner ? (over.winner === 'white' ? 100_000 : -100_000) : 0, pv: [] }
+          else evals[i] = toEval(await engine.analyse(moves.slice(0, i), nodes), i)
+          onProgress(from + ((to - from) * ++done) / list.length)
+        }
+      }))
+    }
+    await judge(Array.from(evals.keys()), NODES, 0, 0.5)
+    // Worth having, but the first look stands on its own if a slow device runs out of time.
+    if (!signal.aborted) await judge(borderline(moves, evals), phone ? DEEP_PHONE : DEEP, 0.5, 1).catch(() => {})
   } finally { stop(); signal.removeEventListener('abort', stop) }
   if (signal.aborted) throw new DOMException('Stopped', 'AbortError')
   const r = review(moves, evals)

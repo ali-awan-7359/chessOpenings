@@ -29,11 +29,13 @@ interface Props {
   exit: string
   tools: Tool[]
   faces?: Partial<Record<Side, ReactNode>>
+  /** Small print after a name, such as a rating. */
+  notes?: Partial<Record<Side, string>>
   children: ReactNode
 }
 
 /** A live game: both players' bars, the board, promotion, clocks and looking back through the moves. */
-export function Table({ game, me, names, locked, arrows, onMove, onFlag, title, exit, tools, faces, children }: Props) {
+export function Table({ game, me, names, locked, arrows, onMove, onFlag, title, exit, tools, faces, notes, children }: Props) {
   const [flipped, setFlipped] = useState(false)
   const [viewed, setViewed] = useState<number>()
   const [promo, setPromo] = useState<{ from: string; to: string }>()
@@ -88,7 +90,7 @@ export function Table({ game, me, names, locked, arrows, onMove, onFlag, title, 
     const left = timeLeft(game, side, now)
     return (
       <div className={`player${!game.outcome && turn === side ? ' active' : ''}`}>
-        {faces?.[side] ?? <i className={`dot ${side}`} />}<b>{names[side]}</b>
+        {faces?.[side] ?? <i className={`dot ${side}`} />}<b>{names[side]}</b>{notes?.[side] && <small className="note-by">{notes[side]}</small>}
         <span className="taken">{taken.map((p, i) => <Piece key={i} p={p} side={other(side)} />)}{lead > 0 && <small>+{lead}</small>}</span>
         {game.clock && <time className={left < 20_000 && !game.outcome ? 'low' : ''}>{clockText(left)}</time>}
       </div>
