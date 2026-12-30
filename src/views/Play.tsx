@@ -1,20 +1,26 @@
+import type React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
 import { families, popular, familyBySlug, numbered, lineAt, expand, slugify, familyName, type Side } from '../lib/book'
 import { bookReport, CLOCKS, end, flag, newGame, other, parseGame, pause, play, resume, takeBack, turnOf, type Game } from '../lib/game'
-import { bookReply, Engine, LEVELS } from '../lib/engine'
+import { bookReply, Engine } from '../lib/engine'
+import { BEST, botById, BOTS, habitMove, remark } from '../lib/bots'
+import { history, remember } from '../lib/history'
 import { merge, nextRound, receive, sideOf, type Msg, type Shared } from '../lib/netgame'
 import { newCode, Room, type Status } from '../lib/room'
 import { link, navigate } from '../lib/route'
 import { sound } from '../lib/sound'
 import { Table } from '../components/Table'
 import { Icon } from '../components/Icon'
+import { Avatar } from '../components/Avatar'
+import { Go, type Tool } from '../components/Focus'
+import { GameList } from './Review'
 import { MiniBoard, type Arrow } from '../components/Board'
 
 type Mode = 'bot' | 'friend' | 'local'
 type Pick = Side | 'random'
 interface Prefs { mode: Mode; level: string; side: Pick; opening: string; clock: string }
-interface BotGame { game: Game; me: Side | 'both'; level: string; opening: string; clock: string }
+interface BotGame { id: string; game: Game; me: Side | 'both'; level: string; opening: string; clock: string }
 
 const load = (key: string, store: 'local' | 'session' = 'local'): unknown => {
   try { return JSON.parse((store === 'local' ? localStorage : sessionStorage).getItem(key) ?? 'null') } catch { return null }
@@ -29,7 +35,7 @@ function loadPrefs(): Prefs {
   const p = (load(PREFS) ?? {}) as Partial<Prefs>
   return {
     mode: p.mode === 'friend' || p.mode === 'local' ? p.mode : 'bot',
-    level: LEVELS.some((l) => l.id === p.level) ? p.level! : 'casual',
+    level: botById.has(p.level ?? '') ? p.level! : 'beginner',
     side: p.side === 'white' || p.side === 'black' ? p.side : 'random',
     opening: p.opening && familyBySlug.has(p.opening) ? p.opening : '',
     clock: CLOCKS.some(([k]) => k === p.clock) ? p.clock! : 'none',
@@ -38,26 +44,33 @@ function loadPrefs(): Prefs {
 function loadSaved(): BotGame | null {
   const s = load(SAVED) as BotGame | null
   const game = s && parseGame(s.game)
-  if (!s || !game || game.outcome || !['white', 'black', 'both'].includes(s.me) || !LEVELS.some((l) => l.id === s.level)) return null
-  return { ...s, game: pause(game.clock ? { ...game, clock: { ...game.clock, at: undefined } } : game, 0) }
+  if (!s || !game || !['white', 'black', 'both'].includes(s.me) || !botById.has(s.level)) return null
+  return { ...s, id: typeof s.id === 'string' ? s.id : newCode(), game: pause(game.clock ? { ...game, clock: { ...game.clock, at: undefined } } : game, 0) }
 }
 
-export function Play({ code, opening, side }: { code?: string; opening?: string; side?: Side }) {
-  const [current, setCurrent] = useState<BotGame>()
+export function Play({ code, computer, opening, side }: { code?: string; computer?: boolean; opening?: string; side?: Side }) {
+  const [saved] = useState(() => (computer ? loadSaved() : null))
   if (code) return <Online key={code} code={code} />
-  if (current) return <Solo key={current.game.start} initial={current} onLeave={() => setCurrent(undefined)} />
-  return <Setup opening={opening} side={side} onStart={setCurrent} />
+  if (saved) return <Solo initial={{ ...saved, game: resume(saved.game, Date.now()) }} />
+  return <Setup opening={opening} side={side} />
 }
 
-function Setup({ opening, side, onStart }: { opening?: string; side?: Side; onStart: (g: BotGame) => void }) {
+function Setup({ opening, side }: { opening?: string; side?: Side }) {
   const [p, setP] = useState<Prefs>(() => { const d = loadPrefs(); return { ...d, opening: opening && familyBySlug.has(opening) ? opening : d.opening, side: side ?? d.side } })
-  const [saved] = useState(loadSaved)
+  const [saved] = useState(() => { const g = loadSaved(); return g?.game.outcome ? null : g })
+  const [past] = useState(() => history().slice(0, 5))
+  const bot = botById.get(p.level)!
   const set = (patch: Partial<Prefs>) => setP({ ...p, ...patch })
   const chosen = familyBySlug.get(p.opening)
 
   const start = () => {
     save(PREFS, p)
-    if (p.mode !== 'friend') { onStart({ game: resume(newGame(p.opening, p.clock), Date.now()), me: p.mode === 'local' ? 'both' : toss(p.side), level: p.level, opening: p.opening, clock: p.clock }); return }
+    if (p.mode !== 'friend') {
+      const g: BotGame = { id: newCode(), game: newGame(p.opening, p.clock), me: p.mode === 'local' ? 'both' : toss(p.side), level: p.level, opening: p.opening, clock: p.clock }
+      save(SAVED, g)
+      navigate(link.table)
+      return
+    }
     const code = newCode()
     const shared: Shared = { round: 1, hostSide: toss(p.side), opening: p.opening, clock: p.clock, game: newGame(p.opening, p.clock) }
     save('room:' + code, { host: true, me: newCode(), shared }, 'session')
@@ -71,13 +84,21 @@ function Setup({ opening, side, onStart }: { opening?: string; side?: Side; onSt
       <div className="setup-form">
         <h1>Play chess</h1>
         <p className="lede">Play a computer opponent or a friend. Start from move one, or straight from an opening you are learning.</p>
-        {saved && <div className="resume"><span>You have a game in progress, move {Math.floor(saved.game.moves.length / 2) + 1}.</span><button className="btn primary" onClick={() => onStart({ ...saved, game: resume(saved.game, Date.now()) })}>Continue</button></div>}
+        {saved && <div className="resume"><span>{saved.me === 'both' ? 'Same-device game' : `Game against ${botById.get(saved.level)!.name}`}, move {Math.floor(saved.game.moves.length / 2) + 1}</span><a className="btn primary" href={link.table}>Continue</a></div>}
         <div className="modes" role="group" aria-label="Opponent">
-          {([['bot', 'bot', 'Computer', 'Stockfish, six strengths'], ['friend', 'friend', 'A friend', 'Send them a link'], ['local', 'device', 'Same device', 'Take turns here']] as const).map(([m, icon, t, d]) => (
+          {([['bot', 'bot', 'Computer', 'Twelve bots to beat'], ['friend', 'friend', 'A friend', 'Send them a link'], ['local', 'device', 'Same device', 'Take turns here']] as const).map(([m, icon, t, d]) => (
             <button key={m} aria-pressed={p.mode === m} onClick={() => set({ mode: m })}><Icon name={icon} /><b>{t}</b><small>{d}</small></button>
           ))}
         </div>
-        {p.mode === 'bot' && <fieldset><legend>Strength</legend><div className="levels">{LEVELS.map((l) => <button key={l.id} type="button" aria-pressed={p.level === l.id} onClick={() => set({ level: l.id })}><b>{l.name}</b><small>{l.note}</small></button>)}</div></fieldset>}
+        {p.mode === 'bot' && (
+          <section className="bots" aria-label="Choose a bot">
+            <div className="bot-now"><Avatar bot={bot} size={72} /><div><h2>{bot.name}</h2><p>{bot.about}</p></div></div>
+            {(['Just for fun', 'Learning', 'Serious'] as const).map((group) => (
+              <div key={group} role="group" aria-label={group}><h3>{group}</h3>
+                <div className="bot-row">{BOTS.filter((b) => b.group === group).map((b) => <button key={b.id} aria-pressed={b.id === p.level} onClick={() => set({ level: b.id })}><Avatar bot={b} size={48} />{b.name}</button>)}</div></div>
+            ))}
+          </section>
+        )}
         {p.mode !== 'local' && seg<Pick>('You play', p.side, [['white', 'White'], ['random', 'Random'], ['black', 'Black']], (v) => set({ side: v }))}
         {seg('Clock', p.clock, CLOCKS.map(([k, n]) => [k, n]), (v) => set({ clock: v }))}
         <fieldset><legend><label htmlFor="opening">Start from</label></legend>
@@ -87,7 +108,9 @@ function Setup({ opening, side, onStart }: { opening?: string; side?: Side; onSt
             <optgroup label="All openings">{[...families].sort((a, b) => a.name.localeCompare(b.name)).filter((f) => !popular.includes(f)).map((f) => <option key={f.slug} value={f.slug}>{f.name}</option>)}</optgroup>
           </select>
         </fieldset>
-        <button className="btn primary big" onClick={start}>{p.mode === 'friend' ? 'Create a game link' : 'Start game'}</button>
+        <button className="btn primary big" onClick={start}>{p.mode === 'friend' ? 'Create a game link' : p.mode === 'bot' ? `Play ${bot.name}` : 'Start game'}</button>
+        {past.length > 0 && <section><div className="head"><h2>Your last games</h2><a href={link.review()}>All games</a></div><GameList games={past} /></section>}
+        <p className="meta">Played somewhere else? <a href={link.review()}>Review any game from its PGN</a>.</p>
       </div>
       <div className="setup-board"><MiniBoard fen={chosen?.root.epd ?? 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR'} side={p.side === 'black' ? 'black' : 'white'} /><p className="meta">{chosen ? `${chosen.name}: ${numbered(chosen.root.moves)}` : 'The starting position'}</p></div>
     </div>
@@ -99,26 +122,31 @@ function useName(moves: string[]) {
   return useMemo(() => { const s = expand(moves); for (let i = Math.min(s.length, 40); i > 0; i--) { const l = lineAt(s[i - 1].fen); if (l) return l.name } }, [moves])
 }
 
-function Result({ game, me, names }: { game: Game; me: Side | 'both'; names: Record<Side, string> }) {
+/** What happened, and what to do next: shown over the lower part of the screen on a phone. */
+function Ending({ game, me, names, says, children }: { game: Game; me: Side | 'both'; names: Record<Side, string>; says?: string; children: React.ReactNode }) {
   const o = game.outcome!
+  const r = useMemo(() => bookReport(game.moves), [game.moves])
   const tone = me === 'both' || !o.winner ? '' : o.winner === me ? 'good' : 'bad'
   const text = !o.winner ? 'Draw' : me === 'both' ? `${names[o.winner]} wins` : o.winner === me ? 'You won' : 'You lost'
-  return <div className={`coach ${tone}`} role="status"><strong>{text}</strong><span>By {o.reason}.</span></div>
-}
-function Report({ game }: { game: Game }) {
-  const r = useMemo(() => bookReport(game.moves), [game.moves])
-  const slug = r.name && slugify(familyName(r.name))
   const next = game.moves[r.known]
+  const slug = r.name && slugify(familyName(r.name))
   return (
-    <div className="report">
-      <h2>{r.name ?? 'No named opening'}</h2>
-      <p>{next && r.known ? `${numbered([...game.moves.slice(0, r.known), next], r.known)} left the book.${r.options.length ? ` Known moves there: ${r.options.join(', ')}.` : ' The named lines end there.'}` : r.known ? 'The whole game stayed in the book.' : 'This game left the book straight away.'}</p>
-      <div className="row">{slug && familyBySlug.has(slug) && <a className="btn" href={link.train('f:' + slug)}>Practise this opening</a>}<a className="btn" href={link.explore(game.moves)}>Go through the game</a></div>
-    </div>
+    <section className={`ending ${tone}`} role="status">
+      <h2>{text} <small>by {o.reason}</small></h2>
+      {says && <p>“{says}”</p>}
+      {game.moves.length > 1 && <a className="btn primary" href={link.review(game.moves, { me: me === 'both' ? undefined : me, ...names })}>Review this game</a>}
+      <div className="row even">{children}</div>
+      <p className="meta">{r.name ? `${r.name}. ` : ''}{next && r.known ? `${numbered([...game.moves.slice(0, r.known), next], r.known)} left the book.${r.options.length ? ` Known moves there: ${r.options.join(', ')}.` : ''}` : ''} {slug && familyBySlug.has(slug) && <a href={link.train('f:' + slug)}>Practise this opening</a>}</p>
+    </section>
   )
 }
+/** Asks before giving up a game. */
+const Sure = ({ onYes, onNo, off }: { onYes: () => void; onNo: () => void; off?: boolean }) => (
+  <div className="row even"><button className="btn danger" disabled={off} onClick={onYes}>Yes, resign</button><Go className="btn" onClick={onNo}>Keep playing</Go></div>
+)
 
-function Solo({ initial, onLeave }: { initial: BotGame; onLeave: () => void }) {
+function Solo({ initial }: { initial: BotGame }) {
+  const [id, setId] = useState(initial.id)
   const [g, setG] = useState(initial.game)
   const [me, setMe] = useState(initial.me)
   const [error, setError] = useState('')
@@ -127,59 +155,64 @@ function Solo({ initial, onLeave }: { initial: BotGame; onLeave: () => void }) {
   const [tried, setTried] = useState(0)
   const [sure, setSure] = useState(false)
   const engine = useRef<Engine>(null)
-  const level = LEVELS.find((l) => l.id === initial.level)!
-  const bot = me === 'both' ? undefined : other(me)
-  const thinking = !!bot && !g.outcome && turnOf(g) === bot
+  const bot = botById.get(initial.level)!
+  const its = me === 'both' ? undefined : other(me)
+  const thinking = !!its && !g.outcome && turnOf(g) === its
   const name = useName(g.moves)
-  const names = { white: me === 'both' ? 'White' : me === 'white' ? 'You' : `Stockfish, ${level.name}`, black: me === 'both' ? 'Black' : me === 'black' ? 'You' : `Stockfish, ${level.name}` }
+  const names = useMemo(() => ({ white: me === 'both' ? 'White' : me === 'white' ? 'You' : bot.name, black: me === 'both' ? 'Black' : me === 'black' ? 'You' : bot.name }), [me, bot])
+  const says = its && (g.outcome ? (g.outcome.winner === its ? bot.say.win : g.outcome.winner ? bot.say.lose : undefined) : remark(bot, g.moves, g.start, its))
 
   useEffect(() => () => { engine.current?.close(); engine.current = null }, [])
-  useEffect(() => { save(SAVED, g.outcome ? null : { ...initial, me, game: g }) }, [g, me, initial])
-  useEffect(() => { if (g.outcome) sound.done() }, [g.outcome])
-
-  const make = useCallback((san: string) => { sound.move(san); setArrows([]); setG((x) => play(x, san, Date.now()) ?? x) }, [])
+  useEffect(() => { save(SAVED, { ...initial, id, me, game: g }) }, [g, me, id, initial])
+  const over = !!g.outcome
+  const first = useRef(over)
   useEffect(() => {
-    if (!thinking) return
+    if (!over || first.current) { first.current = false; return }
+    sound.done()
+  }, [over])
+  useEffect(() => { if (g.outcome && g.moves.length > g.start) remember({ id, moves: g.moves.join(' '), me, ...names, outcome: g.outcome, date: Date.now() }) }, [g, id, me, names])
+
+  const make = useCallback((san: string) => { sound.move(san); setArrows([]); setSure(false); setG((x) => play(x, san, Date.now()) ?? x) }, [])
+  useEffect(() => {
+    if (!thinking || !its) return
     let live = true
     const began = Date.now()
-    const answer = (san: string) => setTimeout(() => { if (live) make(san) }, Math.max(0, 450 - (Date.now() - began)))
-    const known = bookReply(g.moves, initial.opening)
-    if (known) answer(known)
-    else (engine.current ??= new Engine()).search(g.moves, level).then((uci) => {
-      if (!live || !uci) return
-      const fen = expand(g.moves).at(-1)?.fen
-      answer(toSan(fen, uci))
-    }).catch(() => { if (live) setError('The computer opponent did not load. Check your connection and try again.') })
+    const answer = (san: string) => setTimeout(() => { if (live) make(san) }, Math.max(0, 500 - (Date.now() - began)))
+    const quick = habitMove(bot, g.moves) ?? bookReply(g.moves, initial.opening || (bot.favourite?.[its] ?? ''), Math.random, Math.max(bot.book, initial.opening && bot.book ? 10 : 0))
+    if (quick) answer(quick)
+    else (engine.current ??= new Engine()).search(g.moves, bot.level).then((uci) => {
+      if (live && uci) answer(toSan(expand(g.moves).at(-1)?.fen, uci))
+    }).catch(() => { if (live) setError('The computer did not load. Check your connection.') })
     return () => { live = false }
-  }, [thinking, g.moves, level, make, tried, initial.opening])
+  }, [thinking, its, g.moves, bot, make, tried, initial.opening])
 
   const hint = async () => {
     setHinting(true)
     try {
       const at = g.moves
-      const uci = await (engine.current ??= new Engine()).search(at, LEVELS[5])
+      const uci = await (engine.current ??= new Engine()).search(at, BEST)
       if (uci) setG((x) => { if (x.moves === at) setArrows([{ from: uci.slice(0, 2), to: uci.slice(2, 4) }]); return x })
-    } catch { setError('The hint did not load. Check your connection and try again.') }
+    } catch { setError('The hint did not load. Check your connection.') }
     setHinting(false)
   }
-  const again = () => { if (me !== 'both') setMe(other(me)); setArrows([]); setSure(false); setG(resume(newGame(initial.opening, initial.clock), Date.now())) }
-  const back = me === 'both' ? g.moves.length > g.start : takeBack(g, me, 0) !== g
-
+  const again = () => { if (me !== 'both') setMe(other(me)); setId(newCode()); setArrows([]); setSure(false); setG(resume(newGame(initial.opening, initial.clock), Date.now())) }
+  const canUndo = !over && (me === 'both' ? g.moves.length > g.start : takeBack(g, me, 0) !== g)
+  const undo = () => { setArrows([]); setG((x) => (me === 'both' ? { ...x, moves: x.moves.slice(0, -1) } : takeBack(x, me, Date.now()))) }
+  const tools: Tool[] = over ? [] : [
+    { icon: 'flag', label: 'Resign', onClick: () => setSure(!sure), on: sure },
+    { icon: 'undo', label: 'Take back', onClick: undo, off: !canUndo },
+    ...(me === 'both' ? [] : [{ icon: 'bulb' as const, label: 'Hint', onClick: hint, off: thinking || hinting }]),
+  ]
   return (
-    <Table game={g} me={me} names={names} arrows={arrows} onMove={make} onFlag={(s) => setG((x) => flag(x, s, Date.now()))}>
-      <h1>{name ?? 'New game'}</h1>
-      {g.outcome ? <Result game={g} me={me} names={names} /> : (
-        <div className={`coach ${error ? 'bad' : ''}`} role="status"><strong>{error || (thinking ? <>Thinking<i className="dots" /></> : me === 'both' ? `${names[turnOf(g)]} to move` : 'Your move')}</strong></div>
-      )}
-      <div className="row">
-        {g.outcome ? <><button className="btn primary" onClick={again} autoFocus>{me === 'both' ? 'Play again' : 'Rematch, swap sides'}</button><button className="btn" onClick={onLeave}>New game</button></> : <>
-          {error && <button className="btn primary" onClick={() => { setError(''); setTried(tried + 1) }}>Try again</button>}
-          <button className="btn" disabled={!back} onClick={() => { setArrows([]); setG((x) => (me === 'both' ? { ...x, moves: x.moves.slice(0, -1) } : takeBack(x, me, Date.now()))) }}>Take back</button>
-          {me !== 'both' && <button className="btn" disabled={thinking || hinting} onClick={hint}>{hinting ? 'Looking…' : 'Hint'}</button>}
-          {sure ? <><button className="btn danger" onClick={() => setG((x) => end(x, { winner: other(me === 'both' ? turnOf(x) : me), reason: 'resignation' }, Date.now()))}>Yes, resign</button><button className="btn" onClick={() => setSure(false)}>Keep playing</button></> : <button className="btn" onClick={() => setSure(true)}>Resign</button>}
-        </>}
-      </div>
-      {g.outcome && <Report game={g} />}
+    <Table game={g} me={me} names={names} arrows={arrows} onMove={make} onFlag={(s) => setG((x) => flag(x, s, Date.now()))}
+      title={name ?? 'New game'} exit={link.play()} tools={tools} faces={its ? { [its]: <Avatar bot={bot} size={32} /> } : undefined}>
+      {over ? <Ending game={g} me={me} names={names} says={says}><button className="btn" onClick={again}>{me === 'both' ? 'Play again' : 'Rematch'}</button><a className="btn" href={link.play()}>New game</a></Ending>
+        : sure ? <Sure onNo={() => setSure(false)} onYes={() => setG((x) => end(x, { winner: other(me === 'both' ? turnOf(x) : me), reason: 'resignation' }, Date.now()))} />
+        : <div className={`coach ${error ? 'bad' : ''}`} role="status">
+          {its && !error && <Avatar bot={bot} size={40} />}
+          <div><strong>{error || (hinting ? 'Looking for a hint' : thinking ? <>Thinking<i className="dots" /></> : me === 'both' ? `${names[turnOf(g)]} to move` : 'Your move')}</strong>{says && !error && <span>{says}</span>}</div>
+          {error && <button className="btn" onClick={() => { setError(''); setTried(tried + 1) }}>Try again</button>}
+        </div>}
     </Table>
   )
 }
@@ -212,12 +245,16 @@ function Online({ code }: { code: string }) {
     const before = latest.current
     if (before && s.round !== before.round) { setOffer({}); setSure(false); setNote('') }
     if (before && s.game.moves.length > before.game.moves.length) { sound.move(s.game.moves.at(-1)); setOffer((o) => ({ ...o, draw: undefined })); setNote('') }
-    if (s.game.outcome && !before?.game.outcome) sound.done()
+    if (s.game.outcome && !before?.game.outcome) {
+      sound.done()
+      const mine = sideOf(s, seat.current!.host)
+      if (s.game.moves.length > s.game.start) remember({ id: `${code}-${s.round}`, moves: s.game.moves.join(' '), me: mine, white: mine === 'white' ? 'You' : 'Friend', black: mine === 'black' ? 'You' : 'Friend', outcome: s.game.outcome, date: Date.now() })
+    }
     latest.current = s
     setShared(s)
     seat.current = { ...seat.current!, shared: s }
     save(key, seat.current, 'session')
-  }, [key])
+  }, [key, code])
   const edit = useCallback((fn: (g: Game) => Game) => { const s = latest.current; if (s) commit({ ...s, game: fn(s.game) }) }, [commit])
 
   useEffect(() => {
@@ -275,7 +312,7 @@ function Online({ code }: { code: string }) {
 
   const me = sideOf(shared, host)
   const g = shared.game
-  const names = { [me]: 'You', [other(me)]: 'Your friend' } as Record<Side, string>
+  const names = { [me]: 'You', [other(me)]: 'Friend' } as Record<Side, string>
   const connected = status === 'connected'
   const round = shared.round
   const send = (m: Msg) => room.current?.send(m)
@@ -286,33 +323,29 @@ function Online({ code }: { code: string }) {
     commit({ ...s, game: next })
     send({ t: 'move', round, n: s.game.moves.length, san, left: next.clock?.[me] })
   }
-  const turn = turnOf(g)
+  const tools: Tool[] = g.outcome ? [] : [
+    { icon: 'flag', label: 'Resign', onClick: () => setSure(!sure), on: sure },
+    { icon: 'half', label: 'Offer draw', onClick: () => { setOffer({ draw: 'mine' }); send({ t: 'draw', round, a: 'offer' }) }, off: !connected || !!offer.draw },
+  ]
+  const rematch = () => {
+    if (offer.again === 'theirs') { send({ t: 'rematch', round, a: 'accept' }); const n = nextRound(shared); commit({ ...n, game: resume(n.game, Date.now()) }) }
+    else { setOffer({ again: 'mine' }); send({ t: 'rematch', round, a: 'offer' }) }
+  }
   return (
-    <Table game={g} me={me} names={names} locked={!connected} onMove={move} onFlag={(s) => { if (s === me && connected) { edit((x) => flag(x, me, Date.now())); send({ t: 'flag', round }) } }}>
-      <OnlineTitle moves={g.moves} />
-      {g.outcome ? <Result game={g} me={me} names={names} /> : (
-        <div className={`coach ${connected ? '' : 'bad'}`} role="status">
-          <strong>{!connected ? 'Connection lost' : offer.draw === 'theirs' ? 'Your friend offers a draw' : turn === me ? 'Your move' : 'Your friend’s move'}</strong>
-          <span>{!connected ? 'Reconnecting. Clocks are paused.' : offer.draw === 'mine' ? 'Draw offered.' : note}</span>
-        </div>
-      )}
-      <div className="row">
-        {g.outcome ? <>
-          {offer.again === 'mine' ? <button className="btn" disabled>Waiting for your friend</button>
-            : <button className="btn primary" disabled={!connected} onClick={() => {
-              if (offer.again === 'theirs') { send({ t: 'rematch', round, a: 'accept' }); const n = nextRound(shared); commit({ ...n, game: resume(n.game, Date.now()) }) }
-              else { setOffer({ again: 'mine' }); send({ t: 'rematch', round, a: 'offer' }) }
-            }}>{offer.again === 'theirs' ? 'Accept rematch' : 'Rematch, swap sides'}</button>}
-          <a className="btn" href={link.play()}>New game</a></>
-          : offer.draw === 'theirs' ? <>
-            <button className="btn primary" onClick={() => { send({ t: 'draw', round, a: 'accept' }); edit((x) => end(x, { reason: 'agreement' }, Date.now())) }}>Accept draw</button>
-            <button className="btn" onClick={() => { send({ t: 'draw', round, a: 'decline' }); setOffer({}) }}>Decline</button></>
-          : <>
-            <button className="btn" disabled={!connected || offer.draw === 'mine'} onClick={() => { setOffer({ draw: 'mine' }); send({ t: 'draw', round, a: 'offer' }) }}>Offer draw</button>
-            {sure ? <><button className="btn danger" disabled={!connected} onClick={() => { edit((x) => end(x, { winner: other(me), reason: 'resignation' }, Date.now())); send({ t: 'resign', round }) }}>Yes, resign</button><button className="btn" onClick={() => setSure(false)}>Keep playing</button></> : <button className="btn" onClick={() => setSure(true)}>Resign</button>}</>}
-      </div>
-      {g.outcome && <Report game={g} />}
-    </Table>
+    <OnlineTable game={g} me={me} names={names} locked={!connected} onMove={move} tools={tools}
+      onFlag={(s) => { if (s === me && connected) { edit((x) => flag(x, me, Date.now())); send({ t: 'flag', round }) } }}>
+      {g.outcome ? <Ending game={g} me={me} names={names}>
+        <button className="btn" disabled={!connected || offer.again === 'mine'} onClick={rematch}>{offer.again === 'mine' ? 'Waiting…' : offer.again === 'theirs' ? 'Accept rematch' : 'Rematch'}</button><a className="btn" href={link.play()}>New game</a></Ending>
+        : sure ? <Sure off={!connected} onNo={() => setSure(false)} onYes={() => { edit((x) => end(x, { winner: other(me), reason: 'resignation' }, Date.now())); send({ t: 'resign', round }) }} />
+        : offer.draw === 'theirs' ? <div className="coach"><div><strong>Your friend offers a draw</strong></div>
+          <button className="btn primary" onClick={() => { send({ t: 'draw', round, a: 'accept' }); edit((x) => end(x, { reason: 'agreement' }, Date.now())) }}>Accept</button>
+          <button className="btn" onClick={() => { send({ t: 'draw', round, a: 'decline' }); setOffer({}) }}>Decline</button></div>
+        : <div className={`coach ${connected ? '' : 'bad'}`} role="status"><div>
+          <strong>{!connected ? 'Connection lost' : turnOf(g) === me ? 'Your move' : 'Your friend’s move'}</strong>
+          <span>{!connected ? 'Reconnecting. Clocks are paused.' : offer.draw === 'mine' ? 'Draw offered.' : note}</span></div></div>}
+    </OnlineTable>
   )
 }
-const OnlineTitle = ({ moves }: { moves: string[] }) => <h1>{useName(moves) ?? 'New game'}</h1>
+function OnlineTable(p: Omit<React.ComponentProps<typeof Table>, 'title' | 'exit'>) {
+  return <Table {...p} title={useName(p.game.moves) ?? 'New game'} exit={link.play()} />
+}

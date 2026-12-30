@@ -129,3 +129,15 @@ export function parseGame(v: unknown): Game | null {
   }
   return out
 }
+
+/** Read a PGN or a plain list of moves. Games that start from a set-up position are not supported. */
+export function readPgn(text: string): { moves: string[]; white?: string; black?: string } | null {
+  const chess = new Chess()
+  try {
+    chess.loadPgn(text)
+    const h = chess.getHeaders()
+    const moves = chess.history()
+    const name = (n?: string) => (n && n !== '?' ? n.slice(0, 30) : undefined)
+    return h.FEN || !moves.length ? null : { moves, white: name(h.White), black: name(h.Black) }
+  } catch { return null }
+}

@@ -16,6 +16,8 @@ interface Props {
   /** Change this to force the board back to `fen`, e.g. after a rejected move. */
   rev?: number
   onMove?: (from: string, to: string) => void
+  /** Let this side line up its next move while the other side is to play. */
+  premove?: Side
 }
 
 /** At build time there is no DOM to drive, so the page gets a static diagram. */
@@ -23,7 +25,7 @@ export function Board(props: Props) {
   return typeof window === 'undefined' ? <MiniBoard fen={props.fen} side={props.side} /> : <LiveBoard {...props} />
 }
 
-function LiveBoard({ fen, side, dests, last, check, arrows, rev, onMove }: Props) {
+function LiveBoard({ fen, side, dests, last, check, arrows, rev, onMove, premove }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const api = useRef<Api>(null)
   const handler = useRef(onMove)
@@ -49,10 +51,12 @@ function LiveBoard({ fen, side, dests, last, check, arrows, rev, onMove }: Props
     api.current?.set({
       fen, orientation: side, turnColor: turn, check: !!check,
       lastMove: last ? [last.from as Key, last.to as Key] : undefined,
-      movable: { color: dests ? turn : undefined, dests: (dests ?? new Map()) as Map<Key, Key[]> },
+      movable: { color: dests ? turn : premove, dests: (dests ?? new Map()) as Map<Key, Key[]> },
+      premovable: { enabled: !!premove },
     })
-    if (!dests) api.current?.cancelMove()
-  }, [fen, side, dests, last, check, rev])
+    if (dests) api.current?.playPremove()
+    else if (!premove) { api.current?.cancelPremove(); api.current?.cancelMove() }
+  }, [fen, side, dests, last, check, rev, premove])
 
   useLayoutEffect(() => {
     api.current?.setAutoShapes((arrows ?? []).map((a): DrawShape => ({ orig: a.from as Key, dest: a.to as Key | undefined, brush: a.color ?? 'green' })))

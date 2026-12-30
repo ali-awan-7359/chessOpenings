@@ -10,7 +10,8 @@ Learn and drill 3,865 named opening lines in the browser. No account, no server:
 ## What is in it
 
 - **Openings**: every opening in the Lichess book. Search by name, ECO code or moves.
-- **Play**: Stockfish at six strengths, a friend by link, or two people on one device. Start from any opening, with or without a clock. Afterwards it shows where the game left the book.
+- **Play**: twelve bots, a friend by link, or two people on one device. The bots run from Pip, who plays almost at random, to full Stockfish (`src/lib/bots.ts`). Start from any opening, with or without a clock.
+- **Game review**: Stockfish grades every move, draws the winning chances, gives both sides an accuracy score and lets you retry your mistakes. Works on games played here and on any pasted PGN. It runs in your browser.
 - **Practice**: arrows show a new line once, then you play it from memory. Clean lines come back after 1, 3, 7, 16, 35 and 80 days. Lines with slips come back tomorrow.
 - **Go deeper**: longer main lines and traps with explanations for the popular openings (`src/lib/deep.ts`).
 - **Explorer**: ask Stockfish about a position, play any moves, see the opening's name and the book replies, and save your own lines to practise. Reads PGN.
@@ -31,7 +32,7 @@ The build writes a real HTML page for every opening and larger variation, with i
 
     npm test         # logic tests
     npm run build    # type check and build to dist/
-    npm run e2e      # drives the built app in Chromium (set CHROMIUM to its path if needed)
+    npm run e2e      # drives the built app in Chromium, three groups at once (set CHROMIUM to its path if needed)
     npm run seo      # checks the built pages the way a crawler sees them
     npm run deep     # checks the hand-written lines with Stockfish
     npm run data     # rebuild src/data/openings.json from data/*.tsv

@@ -45,5 +45,14 @@ export const link = {
   quiz: '/name-the-opening',
   progress: '/progress',
   play: (opening?: string, side?: string) => (opening ? `/play?${new URLSearchParams(side ? { opening, side } : { opening })}` : '/play'),
+  table: '/play?vs=computer',
+  review: (moves: string[] = [], who: { me?: string; white?: string; black?: string } = {}) => {
+    if (!moves.length) return '/review'
+    const q = new URLSearchParams({ m: moves.join(' ') })
+    if (who.me) q.set('me', who.me)
+    if (who.white) q.set('w', who.white)
+    if (who.black) q.set('b', who.black)
+    return `/review?${q}`
+  },
   room: (code: string) => `/play?game=${code}`,
 }

@@ -5,7 +5,7 @@ import { cardKey, dueLabel, getState, isDue, recordRun, setSetting, useStore, ty
 import { link } from '../lib/route'
 import { sound } from '../lib/sound'
 import { Board, type Arrow } from '../components/Board'
-import { Steps } from '../components/Icon'
+import { Focus, Go, Strip } from '../components/Focus'
 import { ScoreSheet } from '../components/ScoreSheet'
 import { Meter } from '../components/bits'
 
@@ -141,37 +141,28 @@ function Drill({ task, index, total, onNext }: { task: Task; index: number; tota
 
   const status = result ? '' : !next ? '' : mine ? (show ? `Play ${next.san}` : 'Your move') : 'Opponent is moving'
   return (
-    <div className="split train">
-      <div className={`stage ${msg.tone === 'bad' && tries ? (rev % 2 ? 'shake' : 'shake again') : ''}`}>
-        <Board fen={fen} side={side} last={steps[ply - 1]} check={steps[ply - 1]?.check} dests={dests} arrows={arrows} rev={rev} onMove={onMove} />
-      </div>
-      <div className="side">
-        <div className="progress"><span>Line {index + 1} of {total}</span><Meter value={index + (result ? 1 : 0)} total={total} /></div>
-        <h1>{line.name}</h1>
-        <p className="meta"><i className={`dot ${side}`} />You play {side}{line.eco && ` · ${line.eco}`} · {phase === 'learn' ? 'learning, follow the arrows' : 'from memory'}</p>
-        <div className={`coach ${result ? (slips ? 'bad' : 'good') : msg.tone}`} role="status">
-          {result
-            ? <><strong>{slips ? `Finished with ${slips} ${slips === 1 ? 'slip' : 'slips'}` : 'Clean run'}</strong><span>{known && !isDue(known, Date.now()) && !slips ? 'Extra practice. ' : ''}Next review {dueLabel(result.due, Date.now())}.</span></>
-            : <><strong>{status || 'Line complete'}</strong><span>{msg.text}</span></>}
-        </div>
-        <div className="row">
-          {result
-            ? <><button className="btn primary" onClick={() => onNext(slips)} autoFocus>{index + 1 < total ? 'Next line' : 'Finish'}</button>
-              <button className="btn" onClick={() => restart('recall')}>Repeat</button>
-              <a className="btn" href={link.explore(line.moves, side)}>Explore from here</a></>
-            : phase === 'learn'
-              ? <button className="btn" onClick={() => restart('recall')}>I know this, test me</button>
-              : <><button className="btn" onClick={askHint} disabled={!mine || show}>{hint ? 'Show move' : 'Hint'}</button><button className="btn" onClick={() => restart('learn')}>Teach me again</button></>}
-        </div>
-        {!result && <div className="row controls">
-          <Steps canBack={lastTurn >= first} canForward={mine} onFirst={() => { setAuto(false); advance(first) }} onBack={back} onForward={() => { setAuto(false); forward() }}
-            auto={auto} onAuto={phase === 'learn' ? () => setAuto(!auto) : undefined} />
-          <button className="btn" onClick={() => onNext(null)}>Skip line</button>
-        </div>}
-        {'note' in line && <p className="note">{(line as DeepLine).note}</p>}
-        <ScoreSheet title="Score sheet" moves={line.moves} ply={ply} hideAfter={phase === 'recall' && !result ? ply : undefined} />
-        <label className="check"><input id="skip" type="checkbox" checked={settings.skip} onChange={(e) => setSetting({ skip: e.target.checked })} />Skip the shared first moves of an opening, from the next line on</label>
-      </div>
-    </div>
+    <Focus className="train" exit="/" title={line.name}
+      sub={<><i className={`dot ${side}`} />Line {index + 1} of {total} · {phase === 'learn' ? 'learning' : 'from memory'}</>}
+      stage={<div className={msg.tone === 'bad' && tries ? (rev % 2 ? 'shake' : 'shake again') : ''}><Board fen={fen} side={side} last={steps[ply - 1]} check={steps[ply - 1]?.check} dests={dests} arrows={arrows} rev={rev} onMove={onMove} /></div>}
+      tools={result ? [] : [
+        phase === 'learn' ? { icon: 'target', label: 'Test me', onClick: () => restart('recall') } : { icon: 'bulb', label: hint ? 'Show move' : 'Hint', onClick: askHint, off: !mine || show },
+        { icon: 'back', label: 'Back', onClick: back, off: lastTurn < first },
+        phase === 'learn' ? { icon: auto ? 'stop' : 'auto', label: auto ? 'Stop' : 'Auto-play', onClick: () => setAuto(!auto), on: auto } : { icon: 'book', label: 'Teach me', onClick: () => restart('learn') },
+        { icon: 'forward', label: 'Forward', onClick: () => { setAuto(false); forward() }, off: !mine },
+        { icon: 'next', label: 'Skip line', onClick: () => onNext(null) },
+      ]}>
+      <Meter value={index + (result ? 1 : 0)} total={total} />
+      <div className={`coach ${result ? (slips ? 'bad' : 'good') : msg.tone}`} role="status"><div>
+        {result
+          ? <><strong>{slips ? `Finished with ${slips} ${slips === 1 ? 'slip' : 'slips'}` : 'Clean run'}</strong><span>{known && !isDue(known, Date.now()) && !slips ? 'Extra practice. ' : ''}Next review {dueLabel(result.due, Date.now())}.</span></>
+          : <><strong>{status || 'Line complete'}</strong><span>{msg.text}</span></>}
+      </div></div>
+      {result && <div className="row even"><Go onClick={() => onNext(slips)}>{index + 1 < total ? 'Next line' : 'Finish'}</Go>
+        <button className="btn" onClick={() => restart('recall')}>Repeat</button><a className="btn" href={link.explore(line.moves, side)}>Explore</a></div>}
+      <Strip moves={line.moves} ply={ply} hideAfter={result ? undefined : ply} />
+      {'note' in line && <p className="note">{(line as DeepLine).note}</p>}
+      <ScoreSheet title="Score sheet" moves={line.moves} ply={ply} hideAfter={phase === 'recall' && !result ? ply : undefined} />
+      <label className="check"><input id="skip" type="checkbox" checked={settings.skip} onChange={(e) => setSetting({ skip: e.target.checked })} />Skip the shared first moves of an opening, from the next line on</label>
+    </Focus>
   )
 }

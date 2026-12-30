@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
 import { allLines, bookMoves, destsOf, expand, lineAt, numbered, START, type Side } from '../lib/book'
+import { readPgn } from '../lib/game'
 import { cardKey, update, useStore } from '../lib/store'
 import { link } from '../lib/route'
 import { sound } from '../lib/sound'
 import { Board, type Arrow } from '../components/Board'
 import { ScoreSheet } from '../components/ScoreSheet'
 import { Icon, Steps } from '../components/Icon'
-import { Engine, LEVELS } from '../lib/engine'
+import { Engine } from '../lib/engine'
 
 const legal = (text: string): string[] => { try { return expand(text.split(' ').filter(Boolean)).map((m) => m.san) } catch { return [] } }
 const known = new Set(allLines.map((l) => l.id))
@@ -23,7 +24,7 @@ function Check({ moves, fen }: { moves: string[]; fen: string }) {
     if (!on) return
     let live = true
     const t = setTimeout(() => {
-      (engine.current ??= new Engine()).search(moves, { ...LEVELS[5], time: 1500 }, ({ cp }, pv) => {
+      (engine.current ??= new Engine()).search(moves, { time: 1500 }, ({ cp, pv }) => {
         if (!live) return
         const c = new Chess(fen)
         const sans: string[] = []
@@ -89,14 +90,9 @@ export function Explore({ initial, initialSide }: { initial: string; initialSide
   }, [ply, steps.length, go])
 
   const load = () => {
-    const chess = new Chess()
-    try {
-      chess.loadPgn(pgn)
-      if (chess.getHeaders().FEN) throw new Error()
-      const h = chess.history()
-      if (!h.length) throw new Error()
-      setMoves(h); setPly(h.length); setPgn(''); setError('')
-    } catch { setError('Could not read those moves. Paste moves from the start of a game, like 1. e4 e5 2. Nf3.') }
+    const game = readPgn(pgn)
+    if (!game) { setError('Could not read those moves. Paste moves from the start of a game, like 1. e4 e5 2. Nf3.'); return }
+    setMoves(game.moves); setPly(game.moves.length); setPgn(''); setError('')
   }
   const id = played.join(' ')
   const saved = s.custom.find((c) => c.moves === id)
@@ -147,6 +143,7 @@ export function Explore({ initial, initialSide }: { initial: string; initialSide
           {error && <p className="error" role="alert">{error}</p>}
           <button className="btn" onClick={load} disabled={!pgn.trim()}>Load moves</button>
         </details>
+        {moves.length > 5 && <a className="btn" href={link.review(moves)}>Review these moves</a>}
       </div>
     </div>
   )

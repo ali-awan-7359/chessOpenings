@@ -52,7 +52,10 @@ export function Opening({ path }: { path: string }) {
   }, [lines, q])
   if (!f || !picked) return <p className="empty">That opening is not in the book. <a href="/">Back to all openings</a></p>
 
-  const pick = (l: Line) => { setAuto(false); setPicked(l); setPly(l.moves.length) }
+  const pick = (l: Line) => { setAuto(false); setPicked(l); setPly(l.moves.length)
+    // In one column the board is above the list, so bring it back into view.
+    const stage = document.querySelector('.stage')
+    if (stage && stage.getBoundingClientRect().bottom < 120) stage.scrollIntoView({ behavior: 'smooth' }) }
   const learned = lines.filter((l) => s.cards[cardKey(l.id, side)]).length
   const due = lines.filter((l) => isDue(s.cards[cardKey(l.id, side)], now)).length
   const guide = v ? undefined : guides[f.name]

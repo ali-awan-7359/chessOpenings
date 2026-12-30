@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react'
+import type { Kind } from '../lib/review'
+import { Mark } from './Focus'
 
 /** The move list, drawn as a paper score sheet. `hidden` moves show as blanks to be filled in. */
-export function ScoreSheet({ title, moves, ply, onPick, hideAfter }: {
-  title: string; moves: string[]; ply: number; onPick?: (ply: number) => void; hideAfter?: number
+export function ScoreSheet({ title, moves, ply, onPick, hideAfter, kinds }: {
+  title: string; moves: string[]; ply: number; onPick?: (ply: number) => void; hideAfter?: number; kinds?: Kind[]
 }) {
   const body = useRef<HTMLOListElement>(null)
   useEffect(() => {
@@ -15,7 +17,7 @@ export function ScoreSheet({ title, moves, ply, onPick, hideAfter }: {
     if (hideAfter !== undefined && i >= hideAfter) return <span className="cell blank" />
     const cls = `cell${i === ply - 1 ? ' now' : ''}`
     return onPick
-      ? <button className={cls} onClick={() => onPick(i + 1)} aria-current={i === ply - 1 || undefined}>{moves[i]}</button>
+      ? <button className={cls} onClick={() => onPick(i + 1)} aria-current={i === ply - 1 || undefined}>{moves[i]}{kinds?.[i] && <Mark kind={kinds[i]} />}</button>
       : <span className={cls}>{moves[i]}</span>
   }
   return (

@@ -3,6 +3,7 @@ import { link, useRoute } from './lib/route'
 import { useStore } from './lib/store'
 import { headFor } from './lib/head'
 import type { Side } from './lib/book'
+import { ReviewPage } from './views/Review'
 import { Play } from './views/Play'
 import { Icon, type IconName } from './components/Icon'
 import { Library } from './views/Library'
@@ -25,7 +26,7 @@ export function App() {
   useEffect(() => { document.documentElement.dataset.ready = '' }, [])
   const q = r.query.get('side')
   const side: Side | undefined = q === 'white' || q === 'black' ? q : undefined
-  const page = r.page === 'openings' ? '' : r.page
+  const page = r.page === 'openings' ? '' : r.page === 'review' ? 'play' : r.page
   return (
     <div className="app" data-board={settings.board}>
       <nav aria-label="Main">
@@ -36,7 +37,8 @@ export function App() {
         {r.page === '' ? <Library />
           : r.page === 'openings' ? <Opening path={r.arg} />
           : r.page === 'practice' ? <Train scope={r.query.get('set') ?? 'mix'} side={side} />
-          : r.page === 'play' ? <Play code={/^[a-z0-9]{10}$/.test(r.query.get('game') ?? '') ? r.query.get('game')! : undefined} opening={r.query.get('opening') ?? undefined} side={side} />
+          : r.page === 'play' ? <Play code={/^[a-z0-9]{10}$/.test(r.query.get('game') ?? '') ? r.query.get('game')! : undefined} computer={r.query.has('vs')} opening={r.query.get('opening') ?? undefined} side={side} />
+          : r.page === 'review' ? <ReviewPage query={r.query} />
           : r.page === 'explorer' ? <Explore initial={r.query.get('m') ?? ''} initialSide={side ?? 'white'} />
           : r.page === 'name-the-opening' ? <Quiz />
           : r.page === 'progress' ? <Progress />

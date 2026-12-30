@@ -1,17 +1,8 @@
 import { allLines, expand, familyBySlug } from './book'
-
-export interface Level { id: string; name: string; note: string; elo?: number; time?: number; depth?: number; lines?: number; loose?: number }
-/** The first two choose among several candidate moves, looser at lower levels. The middle ones use Stockfish's own rating limit. */
-export const LEVELS: Level[] = [
-  { id: 'beginner', name: 'Beginner', note: 'Makes plenty of mistakes', depth: 3, lines: 8, loose: 200 },
-  { id: 'casual', name: 'Casual', note: 'Sensible, but slips up', depth: 5, lines: 6, loose: 70 },
-  { id: 'club', name: 'Club', note: 'Set to about 1500', elo: 1500, time: 300 },
-  { id: 'strong', name: 'Strong', note: 'Set to about 1900', elo: 1900, time: 500 },
-  { id: 'expert', name: 'Expert', note: 'Set to about 2400', elo: 2400, time: 700 },
-  { id: 'full', name: 'Full power', note: 'No limits', time: 1000 },
-]
+import type { Level } from './bots'
 
 export interface Candidate { uci: string; cp: number }
+export interface Line extends Candidate { pv: string[] }
 /** Read one "info" line. Mate scores become very large centipawn values. */
 export function parseInfo(line: string): (Candidate & { rank: number }) | null {
   const m = /^info .*?\bmultipv (\d+) .*?\bscore (cp|mate) (-?\d+).*? pv (\S+)/.exec(line)
@@ -31,8 +22,8 @@ export function choose(list: Candidate[], loose: number, random = Math.random): 
 }
 
 /** A book reply for the bot: from the chosen opening if there is one, else any well-known line. */
-export function bookReply(moves: string[], opening: string, random = Math.random): string | undefined {
-  if (moves.length >= 16) return undefined
+export function bookReply(moves: string[], opening: string, random = Math.random, depth = 16): string | undefined {
+  if (moves.length >= depth) return undefined
   const prefix = moves.length ? moves.join(' ') + ' ' : ''
   const family = familyBySlug.get(opening)
   for (const [pool, min] of [[family?.lines ?? [], 1], [allLines, 3]] as const) {
@@ -69,33 +60,47 @@ export class Engine {
     }).catch((e) => { this.close(); throw e }))
   }
 
-  search(moves: string[], level: Level, onInfo?: (c: Candidate, pv: string[]) => void): Promise<string | null> {
-    this.worker?.postMessage('stop')
+  /** Run one search and return its candidate lines, best first. */
+  private go(moves: string[], level: Level, onInfo?: (c: Line) => void): Promise<{ best: string | null; lines: Line[] }> {
     const run = this.queue.then(async () => {
       await this.boot()
       const uci = expand(moves).map((s) => s.from + s.to + (s.promotion ?? ''))
-      return new Promise<string | null>((resolve, reject) => {
-        const found = new Map<number, Candidate>()
+      return new Promise<{ best: string | null; lines: Line[] }>((resolve, reject) => {
+        const found = new Map<number, Line>()
         const timer = setTimeout(() => { this.close(); reject(new Error('Engine stopped answering')) }, 20_000)
         this.listener = (line) => {
           const info = parseInfo(line)
-          if (info) { found.set(info.rank, info); if (info.rank === 1) onInfo?.(info, parsePv(line)) }
+          if (info) { const c = { uci: info.uci, cp: info.cp, pv: parsePv(line) }; found.set(info.rank, c); if (info.rank === 1) onInfo?.(c) }
           if (!line.startsWith('bestmove')) return
           clearTimeout(timer)
           this.listener = undefined
           const best = line.split(' ')[1]
-          resolve(level.loose && found.size ? choose([...found.values()], level.loose).uci : best && best !== '(none)' ? best : null)
+          resolve({ best: best && best !== '(none)' ? best : null, lines: [...found].sort((a, b) => a[0] - b[0]).map(([, c]) => c) })
         }
         const send = (s: string) => this.worker?.postMessage(s)
         send(`setoption name MultiPV value ${level.lines ?? 1}`)
         send(`setoption name UCI_LimitStrength value ${!!level.elo}`)
         if (level.elo) send(`setoption name UCI_Elo value ${level.elo}`)
+        // Forget earlier positions, so the same game always gets the same review.
+        if (level.nodes) send('ucinewgame')
         send(`position startpos${uci.length ? ' moves ' + uci.join(' ') : ''}`)
-        send(level.depth ? `go depth ${level.depth}` : `go movetime ${level.time}`)
+        send(level.nodes ? `go nodes ${level.nodes}` : level.depth ? `go depth ${level.depth}` : `go movetime ${level.time}`)
       })
     })
     this.queue = run.catch(() => {})
     return run
+  }
+
+  /** Pick a move. A new search stops the one before. */
+  async search(moves: string[], level: Level, onInfo?: (c: Line) => void): Promise<string | null> {
+    this.worker?.postMessage('stop')
+    const { best, lines } = await this.go(moves, level, onInfo)
+    return level.loose && lines.length ? choose(lines, level.loose).uci : best
+  }
+
+  /** Judge a position without interrupting other work. */
+  async analyse(moves: string[], nodes: number, lines = 2): Promise<Line[]> {
+    return (await this.go(moves, { nodes, lines })).lines
   }
 
   close() { this.worker?.terminate(); this.worker = undefined; this.ready = undefined; this.listener = undefined }

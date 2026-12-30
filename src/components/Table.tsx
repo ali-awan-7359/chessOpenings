@@ -3,7 +3,8 @@ import { Chess } from 'chess.js'
 import { destsOf, expand, START, type Side } from '../lib/book'
 import { material, other, timeLeft, turnOf, type Game } from '../lib/game'
 import { Board, type Arrow } from './Board'
-import { Icon, Steps } from './Icon'
+import { Icon } from './Icon'
+import { Focus, Strip, type Tool } from './Focus'
 import { ScoreSheet } from './ScoreSheet'
 
 const ROLE: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' }
@@ -24,11 +25,15 @@ interface Props {
   onMove: (san: string) => void
   /** Called when the clock of the side to move runs out. */
   onFlag: (side: Side) => void
+  title: string
+  exit: string
+  tools: Tool[]
+  faces?: Partial<Record<Side, ReactNode>>
   children: ReactNode
 }
 
 /** A live game: both players' bars, the board, promotion, clocks and looking back through the moves. */
-export function Table({ game, me, names, locked, arrows, onMove, onFlag, children }: Props) {
+export function Table({ game, me, names, locked, arrows, onMove, onFlag, title, exit, tools, faces, children }: Props) {
   const [flipped, setFlipped] = useState(false)
   const [viewed, setViewed] = useState<number>()
   const [promo, setPromo] = useState<{ from: string; to: string }>()
@@ -83,18 +88,21 @@ export function Table({ game, me, names, locked, arrows, onMove, onFlag, childre
     const left = timeLeft(game, side, now)
     return (
       <div className={`player${!game.outcome && turn === side ? ' active' : ''}`}>
-        <i className={`dot ${side}`} /><b>{names[side]}</b>
+        {faces?.[side] ?? <i className={`dot ${side}`} />}<b>{names[side]}</b>
         <span className="taken">{taken.map((p, i) => <Piece key={i} p={p} side={other(side)} />)}{lead > 0 && <small>+{lead}</small>}</span>
         {game.clock && <time className={left < 20_000 && !game.outcome ? 'low' : ''}>{clockText(left)}</time>}
       </div>
     )
   }
   return (
-    <div className="split table">
-      <div className="stage">
+    <Focus className="table" exit={exit} title={title}
+      right={<button className="exit" onClick={() => setFlipped(!flipped)} aria-label="Flip the board" title="Flip the board (F)"><Icon name="flip" /></button>}
+      tools={[...tools, { icon: 'back', label: 'Back', onClick: () => go(ply - 1), off: !ply }, { icon: 'forward', label: 'Forward', onClick: () => go(ply + 1), off: live }]}
+      stage={<>
         {bar(other(bottom))}
         <div className="board-wrap">
-          <Board fen={fen} side={bottom} last={at} check={at?.check} dests={promo ? undefined : dests} arrows={live ? arrows : undefined} rev={rev} onMove={tryMove} />
+          <Board fen={fen} side={bottom} last={at} check={at?.check} dests={promo ? undefined : dests} arrows={live ? arrows : undefined} rev={rev} onMove={tryMove}
+            premove={me !== 'both' && !game.outcome && !locked && live && me !== turn ? me : undefined} />
           {promo && (
             <div className="promo" role="dialog" aria-label="Choose a piece">
               {['q', 'r', 'b', 'n'].map((p) => <button key={p} autoFocus={p === 'q'} aria-label={ROLE[p]} onClick={() => { setPromo(undefined); send(promo.from, promo.to, p) }}><Piece p={p} side={turn} /></button>)}
@@ -103,15 +111,10 @@ export function Table({ game, me, names, locked, arrows, onMove, onFlag, childre
           )}
         </div>
         {bar(bottom)}
-      </div>
-      <div className="side">
-        {children}
-        <div className="row controls">
-          <Steps canBack={ply > 0} canForward={ply < total} onFirst={() => go(0)} onBack={() => go(ply - 1)} onForward={() => go(ply + 1)} />
-          <button className="btn icon-btn" onClick={() => setFlipped(!flipped)} aria-label="Flip the board" title="Flip the board (F)"><Icon name="flip" /></button>
-        </div>
-        <ScoreSheet title={live ? 'Score sheet' : 'Looking back'} moves={game.moves} ply={ply} onPick={go} />
-      </div>
-    </div>
+      </>}>
+      {children}
+      <Strip moves={game.moves} ply={ply} onPick={go} />
+      <ScoreSheet title={live ? 'Score sheet' : 'Looking back'} moves={game.moves} ply={ply} onPick={go} />
+    </Focus>
   )
 }

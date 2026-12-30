@@ -61,8 +61,13 @@ export function headFor(url: string): Head {
   }
   if (r.page === 'play') return {
     title: 'Play chess free: against Stockfish or a friend', path: '/play', index: true,
-    description: 'Play chess in your browser, free. Six Stockfish strengths, or send a friend a link. Start from any opening. No sign-up and no app.',
+    description: 'Play chess in your browser, free. Twelve bots from hopeless to Stockfish, or send a friend a link. Start from any opening. No sign-up and no app.',
     ld: [crumbs([['Chess openings', '/'], ['Play chess', '/play']])],
+  }
+  if (r.page === 'review') return {
+    title: 'Free chess game review with Stockfish', path: '/review', index: true,
+    description: 'Paste a PGN from chess.com or Lichess and get a free game review: accuracy, blunders, best moves and an evaluation graph. No limit, no sign-up.',
+    ld: [crumbs([['Chess openings', '/'], ['Game review', '/review']])],
   }
   // Personal pages: useful to people, nothing for a search engine.
   if (r.page === 'practice') return { title: `Practice · ${NAME}`, path: '/practice', index: false, description: 'Practise chess openings from memory.', ld: [] }
@@ -71,7 +76,7 @@ export function headFor(url: string): Head {
 }
 
 export const pages: string[] = [
-  '/', '/play', '/explorer', '/name-the-opening', '/practice', '/progress',
+  '/', '/play', '/review', '/explorer', '/name-the-opening', '/practice', '/progress',
   ...families.map((f) => `/openings/${f.slug}`),
   ...[...variationBySlug.keys()].map((k) => `/openings/${k}`),
 ]
