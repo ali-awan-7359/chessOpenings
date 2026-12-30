@@ -49,8 +49,8 @@ describe('review', () => {
 
 describe('estimated Elo', () => {
   it('matches the model it was fitted with', () => {
-    expect(predict([3.43399, 95.78325, 3.27897, 1.17721, 0.5, 0.83333, 0.03226, 0, 3.12825, 0.3871, 0.69315])).toBeCloseTo(1002.72, 0)
-    expect(predict([3.52636, 76.99725, 4.91049, 2.40946, 0.42424, 0.51515, 0.26471, 0.11765, 14.19823, 0.97059, 3.04452])).toBeCloseTo(859.62, 0)
+    expect(Math.abs(predict([1.1772, 0.5, 0.8333, 0]) - 1752.9)).toBeLessThan(2)
+    expect(Math.abs(predict([1.8698, 0.3333, 0.5, 0.0323]) - 818.8)).toBeLessThan(2)
   })
   const game = (drop: number) => Array.from({ length: 61 }, (_, i) => (i % 4 === 1 ? -drop : 20))
   it('rates cleaner play higher, and says nothing about very short games', () => {
@@ -63,7 +63,7 @@ describe('estimated Elo', () => {
   it('gets surer with more games', () => {
     const few = combine([1400, 1400]), many = combine(Array(12).fill(1400))
     expect(many.high - many.low).toBeLessThan(few.high - few.low)
-    expect(many.rating).toBeGreaterThan(few.rating)
+    expect(many.rating).toBe(1400)
     expect(fromLichess(1905, false)).toBe(1655)
   })
 })

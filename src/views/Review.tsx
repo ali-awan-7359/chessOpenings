@@ -5,7 +5,7 @@ import { destsOf, expand, lineAt, numbered, START, type Side } from '../lib/book
 import { readPgn, replay } from '../lib/game'
 import { Engine } from '../lib/engine'
 import { analyseGame, evalText, isError, judgeTry, KINDS, winChance, type Kind, type Review } from '../lib/review'
-import { combine, estimate } from '../lib/rating'
+import { combine, estimate, GIVE } from '../lib/rating'
 import { history, rememberReview, type Past } from '../lib/history'
 import { link, navigate } from '../lib/route'
 import { sound } from '../lib/sound'
@@ -42,7 +42,7 @@ function Landing({ broken }: { broken: boolean }) {
   const [pgn, setPgn] = useState('')
   const [error, setError] = useState(broken ? 'That review link is incomplete. Paste the game here instead.' : '')
   const [games] = useState(history)
-  const rated = games.flatMap((g) => (g.elo ? [g.elo] : []))
+  const rated = games.flatMap((g) => (g.level ? [g.level] : []))
   const level = rated.length > 1 ? combine(rated) : null
   const go = () => {
     const g = readPgn(pgn)
@@ -60,7 +60,7 @@ function Landing({ broken }: { broken: boolean }) {
         <button className="btn primary big" disabled={!pgn.trim()}>Review this game</button>
       </form>
       <p className="meta">On chess.com, open a finished game, choose Share, then PGN. On Lichess, open the analysis board and copy the PGN at the bottom.</p>
-      {level && <div className="strip level"><div><b>{level.rating}</b><span>your level over {rated.length} reviewed games</span></div><p>Most likely between {level.low} and {level.high}, on chess.com’s rapid scale. Every game you review makes this more certain.</p></div>}
+      {level && <div className="strip level"><div><b>{level.rating}</b><span>your level over {rated.length} reviewed games</span></div><p>Most likely between {level.low} and {level.high}, on chess.com’s rapid scale. The more games you review, the closer it gets.</p></div>}
       {games.length > 0 && <section><h2>Games you played here</h2><GameList games={games} /></section>}
     </div>
   )
@@ -207,13 +207,13 @@ function Game({ moves, me, names, white, black }: { moves: string[]; me?: Side; 
         <table className="tally">
           <thead><tr><th scope="col"><span className="sr">Rating</span></th>{(['white', 'black'] as const).map((s) => <th key={s} scope="col"><i className={`dot ${s}`} />{names[s]}</th>)}</tr></thead>
           <tbody>
-            <tr className="acc"><th scope="row">Accuracy</th>{(['white', 'black'] as const).map((s) => <td key={s}>{r.accuracy[s]?.toFixed(1) ?? '–'}</td>)}</tr>
-            <tr className="acc elo"><th scope="row">Estimated Elo</th>{(['white', 'black'] as const).map((s) => { const e = elo?.[s]; return <td key={s}>{e ? <>{e.rating}<small>{e.low}–{e.high}</small></> : '–'}</td> })}</tr>
+            <tr className="acc"><th scope="row">Accuracy</th>{(['white', 'black'] as const).map((s) => <td key={s}>{r.accuracy[s] === null ? '–' : `${r.accuracy[s].toFixed(1)}%`}</td>)}</tr>
+            <tr className="acc elo"><th scope="row">Estimated Elo</th>{(['white', 'black'] as const).map((s) => { const e = elo?.[s]; return <td key={s}>{e?.rating ?? '–'}</td> })}</tr>
             {ORDER.filter((k) => r.counts.white[k] || r.counts.black[k]).map((k) => <tr key={k}><th scope="row"><Mark kind={k} />{KINDS[k].label}</th><td>{r.counts.white[k] ?? 0}</td><td>{r.counts.black[k] ?? 0}</td></tr>)}
           </tbody>
         </table>
         <p className="meta">{elo?.white || elo?.black
-          ? (elo.white?.known || elo.black?.known ? 'Estimated Elo starts from the ratings in the PGN and moves up or down with how well this game was played. ' : 'Estimated Elo is how strong this one game looked, on chess.com’s rapid scale. One game says only so much: for about two players in three, the real level is inside the smaller range. ')
+          ? (elo.white?.known || elo.black?.known ? 'Estimated Elo starts from the ratings in the PGN and moves up or down with how well this game was played. ' : `Estimated Elo is how strong this one game looked, on chess.com’s rapid scale. One game is a rough guide: about two players in three are within ${GIVE} points of it. `)
           : 'This game is too short to estimate an Elo. It needs eight moves from a player. '}Accuracy is worked out from how much each move changes the winning chances. Other sites use their own formulas, so scores will differ.</p>
       </>}
       <ScoreSheet title="Score sheet" moves={moves} ply={ply} onPick={go} kinds={kinds} />
