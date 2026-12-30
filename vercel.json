@@ -2,8 +2,24 @@
   "trailingSlash": false,
   "redirects": [
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "chessopenings-lake.vercel.app"
+        }
+      ],
+      "destination": "https://chessopens.vercel.app/",
+      "permanent": true
+    },
+    {
       "source": "/:path*",
-      "has": [{ "type": "host", "value": "chessopenings-lake.vercel.app" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "chessopenings-lake.vercel.app"
+        }
+      ],
       "destination": "https://chessopens.vercel.app/:path*",
       "permanent": true
     }
