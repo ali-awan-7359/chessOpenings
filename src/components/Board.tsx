@@ -41,7 +41,13 @@ function LiveBoard({ fen, side, dests, last, check, arrows, rev, onMove, premove
       movable: { free: false, events: { after: (from, to) => handler.current?.(from, to) } },
     })
     api.current = cg
-    const ro = new ResizeObserver(() => cg.redrawAll())
+    // The observer also fires once at the start, when there is nothing to redraw.
+    let width = el.current!.clientWidth
+    const ro = new ResizeObserver(() => {
+      if (el.current?.clientWidth === width) return
+      width = el.current!.clientWidth
+      cg.redrawAll()
+    })
     ro.observe(el.current!)
     return () => { ro.disconnect(); cg.destroy(); api.current = null }
   }, [])

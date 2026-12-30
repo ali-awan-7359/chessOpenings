@@ -62,6 +62,10 @@ The numbers are Stockfish's own strength settings, not chess.com or Lichess rati
 
 Stockfish grades every move from Brilliant to Blunder, graphs the winning chances and gives both players an accuracy score. Jump to a mistake and try to find the better move yourself. It works on games you play here and on any PGN you paste in.
 
+### Themes
+
+Five looks for the whole site: Charcoal (the default), Club green, Midnight, Rosewood and Daylight. Four board colours to go with them.
+
 ### Keyboard shortcuts
 
 | Key | Where | What it does |

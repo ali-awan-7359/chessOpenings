@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { families } from '../lib/book'
 import { MASTERED, cardKey, dayKey, isDue, parseState, setSetting, streak, update, useStore } from '../lib/store'
 import { link } from '../lib/route'
+import { Themes } from '../components/Themes'
 import { Meter } from '../components/bits'
 
 export const BOARDS = [['vinyl', 'Vinyl green'], ['walnut', 'Walnut'], ['slate', 'Slate blue'], ['coral', 'Coral']]
@@ -46,7 +47,10 @@ export function Progress() {
         {!rows.length && <p className="empty">Openings you practise show up here. <a href={link.train('mix')}>Try a mix of 10 lines</a></p>}
         <div className="rows">{rows.map((r) => <a key={r.f.slug} href={link.opening(r.f.slug)}><span>{r.f.name}</span><Meter value={r.learned} total={rows[0].learned} /><span>{r.learned} {r.learned === 1 ? 'line' : 'lines'}</span></a>)}</div>
       </section>
-      <section><h2>Settings</h2>
+      <section className="settings"><h2>Settings</h2>
+        <h3>Site colours</h3>
+        <Themes />
+        <h3>Board</h3>
         <div className="swatches" role="group" aria-label="Board colour">{BOARDS.map(([k, n]) => <button key={k} data-board={k} aria-pressed={s.settings.board === k} onClick={() => setSetting({ board: k })}><i />{n}</button>)}</div>
         <label className="check"><input id="sound" type="checkbox" checked={s.settings.sound} onChange={(e) => setSetting({ sound: e.target.checked })} />Play sounds</label>
       </section>

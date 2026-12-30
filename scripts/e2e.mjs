@@ -30,6 +30,24 @@ async function move(page, uci, side = 'white') {
     await page.mouse.click(b.x + ((x + 0.5) * b.width) / 8, b.y + ((y + 0.5) * b.height) / 8)
   }
 }
+/** Visible text that is too faint against what is behind it (WCAG AA). */
+const faint = (page) => page.evaluate(() => {
+  const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
+  const rgba = (c) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data] }
+  const lum = (c) => { const [r, g, b] = c.map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+  const bad = new Set()
+  for (const e of document.querySelectorAll('nav *, main *, #themes *')) {
+    const text = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('').trim()
+    if (!text || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || e.closest('.board, .sr, :disabled, .mini')) continue
+    let bg, x = e
+    for (; x; x = x.parentElement) { const s = getComputedStyle(x); if (s.backgroundImage !== 'none') break; if (rgba(s.backgroundColor)[3] === 255) { bg = rgba(s.backgroundColor); break } }
+    if (!bg) continue
+    const s = getComputedStyle(e), [a, b] = [lum(rgba(s.color).slice(0, 3)), lum(bg.slice(0, 3))].sort((m, n) => n - m)
+    const ratio = (a + 0.05) / (b + 0.05), size = parseFloat(s.fontSize), big = size >= 24 || (size >= 18.66 && s.fontWeight >= 700)
+    if (ratio < (big ? 3 : 4.5)) bad.add(`${e.tagName}.${e.className} "${text.slice(0, 24)}" ${ratio.toFixed(2)}`)
+  }
+  return [...bad]
+})
 const says = (page, text) => page.locator('.coach', { hasText: text }).waitFor()
 const line = encodeURIComponent('l:e4 e5 Nf3 Nc6 Bc4')
 const desktop = { width: 1440, height: 900 }
@@ -258,6 +276,42 @@ await Promise.all([
     await p.getByRole('button', { name: 'Play again' }).click()
     await p.getByRole('heading', { name: 'Name this opening' }).waitFor()
   }),
+  scenario('themes: pick one, keep it after a reload', desktop, async (p) => {
+    const ground = () => p.evaluate(() => getComputedStyle(document.body).backgroundColor)
+    await go(p, '')
+    const before = await ground()
+    assert.equal(before, 'rgb(38, 36, 33)', 'new visitors get Charcoal')
+    await p.locator('nav').getByRole('button', { name: 'Theme' }).click()
+    await p.getByRole('button', { name: 'Midnight' }).click()
+    assert.notEqual(await ground(), before)
+    assert.equal(await p.locator('.app').getAttribute('data-board'), 'slate')
+    await p.keyboard.press('Escape')
+    await p.locator('#themes').waitFor({ state: 'hidden' })
+    const picked = await ground()
+    await p.reload({ waitUntil: 'commit' })
+    await p.locator('html[data-theme=midnight]').waitFor()
+    await p.locator('html[data-ready]').waitFor()
+    assert.equal(await ground(), picked)
+    await p.setViewportSize({ width: 390, height: 664 })
+    const [pick, art] = [await p.locator('.theme-top').boundingBox(), await p.locator('.hero-board').boundingBox()]
+    assert.ok(art.x + art.width <= pick.x, 'the theme button covers the board')
+    await p.locator('.theme-top').click()
+    await p.getByRole('button', { name: 'Daylight' }).click()
+    assert.notEqual(await ground(), picked)
+  }),
+  ...['green', 'charcoal', 'midnight', 'rosewood', 'daylight'].map((theme) =>
+    scenario(`themes: ${theme} is readable`, { width: 1200, height: 800 }, async (p) => {
+      await p.addInitScript((t) => localStorage.setItem('openings-trainer', JSON.stringify({ cards: {}, settings: { theme: t } })), theme)
+      const found = []
+      const look = async (where) => { await p.waitForTimeout(350); found.push(...(await faint(p)).map((x) => `${where}: ${x}`)) }
+      for (const h of ['', 'openings/ruy-lopez', 'practice', 'explorer?m=e4+e5+Nf3', 'progress', 'play', 'review']) { await go(p, h); await look(h) }
+      await go(p, 'name-the-opening'); await p.keyboard.press('1'); await look('quiz')
+      await go(p, 'review?m=e4+e5+Nf3+f6+Nxe5+fxe5+Qh5%2B&me=black'); await p.locator('.tally').waitFor({ timeout: 40000 }); await look('review')
+      await go(p, 'play'); await p.getByRole('button', { name: 'Bruno', exact: true }).click(); await p.getByRole('button', { name: '10 min' }).click(); await p.getByRole('button', { name: 'White', exact: true }).click(); await p.getByRole('button', { name: 'Play Bruno' }).click(); await p.locator('.focus').waitFor()
+      await move(p, 'e2e4'); await p.locator('.cell', { hasText: 'e4' }).waitFor(); await look('game')
+      await p.getByRole('button', { name: 'Resign' }).click(); await look('resign'); await p.getByRole('button', { name: 'Yes, resign' }).click(); await look('ending')
+      assert.deepEqual([...new Set(found)], [])
+    })),
   ...[[1440, 900], [1024, 700], [720, 900], [375, 667], [320, 568], [844, 390]].map(([width, height]) =>
     scenario(`layout fits at ${width}×${height}`, { width, height }, async (p) => {
       for (const h of ['', 'openings/ruy-lopez', 'openings/sicilian-defense/najdorf-variation', 'practice', 'explorer', 'name-the-opening', 'progress', 'openings/nope', 'practice?set=due', 'play', 'review', 'review?m=e4+e5+Nf3+Nc6+Bb5+a6']) {

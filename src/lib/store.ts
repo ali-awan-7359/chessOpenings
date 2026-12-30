@@ -3,7 +3,7 @@ import type { Side } from './book'
 
 export interface Card { box: number; due: number; reps: number; slips: number; last: number }
 export interface CustomLine { name: string; moves: string; side: Side }
-export interface Settings { board: string; sound: boolean; skip: boolean }
+export interface Settings { theme: string; board: string; sound: boolean; skip: boolean }
 export interface State {
   cards: Record<string, Card>
   custom: CustomLine[]
@@ -20,7 +20,7 @@ export const MASTERED = 5
 
 export const empty = (): State => ({
   cards: {}, custom: [], days: {}, best: { openings: 0, variations: 0 },
-  settings: { board: 'vinyl', sound: true, skip: false },
+  settings: { theme: 'charcoal', board: 'vinyl', sound: true, skip: false },
 })
 
 export const cardKey = (id: string, side: Side) => `${side}:${id}`
@@ -75,6 +75,7 @@ export function parseState(text: string): State | null {
   if (isObject(data.best)) for (const k of ['openings', 'variations'] as const) if (typeof data.best[k] === 'number') base.best[k] = data.best[k]
   if (isObject(data.settings)) {
     const s = data.settings
+    if (typeof s.theme === 'string') base.settings.theme = s.theme
     if (typeof s.board === 'string') base.settings.board = s.board
     if (typeof s.sound === 'boolean') base.settings.sound = s.sound
     if (typeof s.skip === 'boolean') base.settings.skip = s.skip

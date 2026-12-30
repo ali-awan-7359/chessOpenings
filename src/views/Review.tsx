@@ -75,7 +75,7 @@ function Graph({ r, ply, onPick }: { r: Review; ply: number; onPick: (n: number)
       <div role="slider" tabIndex={0} aria-label="Winning chances by move" aria-valuemin={0} aria-valuemax={n} aria-valuenow={ply} aria-valuetext={`${ply ? numbered([...Array(ply - 1).fill(''), r.moves[ply - 1].san], ply - 1) : 'Start'}, ${evalText(r.evals[ply].cp)}`}
         onPointerMove={(e) => { const i = at(e); setHover(i); if (e.buttons) onPick(i) }} onPointerLeave={() => setHover(undefined)} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); onPick(at(e)) }}>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          <polygon points={`0,100 ${points.join(' ')} 100,100`} fill="var(--paper)" />
+          <polygon points={`0,100 ${points.join(' ')} 100,100`} fill="var(--white)" />
           <line x1="0" x2="100" y1="50" y2="50" stroke="#8a937f" strokeWidth="1" vectorEffect="non-scaling-stroke" />
           <line x1={x(shown)} x2={x(shown)} y1="0" y2="100" stroke="var(--flag)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
         </svg>

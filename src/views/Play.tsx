@@ -172,7 +172,7 @@ function Solo({ initial }: { initial: BotGame }) {
   }, [over])
   useEffect(() => { if (g.outcome && g.moves.length > g.start) remember({ id, moves: g.moves.join(' '), me, ...names, outcome: g.outcome, date: Date.now() }) }, [g, id, me, names])
 
-  const make = useCallback((san: string) => { sound.move(san); setArrows([]); setSure(false); setG((x) => play(x, san, Date.now()) ?? x) }, [])
+  const make = useCallback((san: string) => { sound.move(san); setArrows([]); setG((x) => play(x, san, Date.now()) ?? x) }, [])
   useEffect(() => {
     if (!thinking || !its) return
     let live = true
@@ -204,7 +204,7 @@ function Solo({ initial }: { initial: BotGame }) {
     ...(me === 'both' ? [] : [{ icon: 'bulb' as const, label: 'Hint', onClick: hint, off: thinking || hinting }]),
   ]
   return (
-    <Table game={g} me={me} names={names} arrows={arrows} onMove={make} onFlag={(s) => setG((x) => flag(x, s, Date.now()))}
+    <Table game={g} me={me} names={names} arrows={arrows} onMove={(san) => { setSure(false); make(san) }} onFlag={(s) => setG((x) => flag(x, s, Date.now()))}
       title={name ?? 'New game'} exit={link.play()} tools={tools} faces={its ? { [its]: <Avatar bot={bot} size={32} /> } : undefined}>
       {over ? <Ending game={g} me={me} names={names} says={says}><button className="btn" onClick={again}>{me === 'both' ? 'Play again' : 'Rematch'}</button><a className="btn" href={link.play()}>New game</a></Ending>
         : sure ? <Sure onNo={() => setSure(false)} onYes={() => setG((x) => end(x, { winner: other(me === 'both' ? turnOf(x) : me), reason: 'resignation' }, Date.now()))} />

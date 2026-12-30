@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
 import { link, useRoute } from './lib/route'
 import { useStore } from './lib/store'
+import { ThemeButton, ThemePanel } from './components/Themes'
+import { themeById } from './lib/themes'
 import { AUTHOR, headFor } from './lib/head'
 import type { Side } from './lib/book'
 import { ReviewPage } from './views/Review'
@@ -25,6 +27,11 @@ export function App() {
   const r = useRoute()
   const { settings } = useStore()
   useEffect(() => { window.scrollTo(0, 0); document.title = headFor(r.key).title }, [r.key])
+  const theme = themeById(settings.theme)
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme.id
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme.bar)
+  }, [theme])
   // Lets the browser tests tell the running app from the pre-built page.
   useEffect(() => { document.documentElement.dataset.ready = '' }, [])
   const q = r.query.get('side')
@@ -35,6 +42,7 @@ export function App() {
       <nav aria-label="Main">
         <a className="logo" href="/" aria-label="Chess Openings Trainer home"><i /></a>
         {NAV.map(([p, href, name, icon]) => <a key={p} href={href} aria-current={page === p ? 'page' : undefined}><Icon name={icon} /><span>{name}</span></a>)}
+        <ThemeButton className="theme-btn" />
         <p className="by"><Credit /></p>
       </nav>
       <main key={r.key}>
@@ -48,7 +56,9 @@ export function App() {
           : r.page === 'progress' ? <Progress />
           : <div className="notice"><h1>Page not found</h1><p>That address does not lead anywhere.</p><div className="row"><a className="btn primary" href="/">All openings</a></div></div>}
         <footer className="by"><Credit /></footer>
+        {r.page === '' && <ThemeButton className="theme-top" />}
       </main>
+      <ThemePanel />
     </div>
   )
 }
