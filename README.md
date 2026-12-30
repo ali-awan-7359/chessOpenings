@@ -16,9 +16,9 @@ Free, with no account and no ads.
 ![Game review on a computer: a mistake marked on the board, with accuracy scores and move grades](docs/review.png)
 
 <p align="center">
-  <img src="docs/phone-bots.png" alt="Choosing a bot on a phone" width="32%">
+  <img src="docs/phone-bots.png" alt="Choosing a bot on a phone, each with a portrait and a rating" width="32%">
   <img src="docs/phone-game.png" alt="Playing Bruno on a phone" width="32%">
-  <img src="docs/phone-review.png" alt="Game review on a phone" width="32%">
+  <img src="docs/phone-review.png" alt="Game review on a phone, with a brilliant move marked on the board" width="32%">
 </p>
 
 ## Features
