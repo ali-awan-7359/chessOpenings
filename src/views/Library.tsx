@@ -42,10 +42,21 @@ export function Library() {
 
   return (
     <>
-      <header className="hero">
+      <header className="welcome">
+        <h1>Play chess and master your openings</h1>
+        <p className="lede">Beat 24 bots, challenge a friend, solve puzzles and learn every opening. Free, no sign-up.</p>
+      </header>
+      <section className="play-band" aria-label="Play">
+        <a href={link.play()}><Icon name="bot" /><span><b>Play the computer</b><small>24 bots, from hopeless to Stockfish</small></span></a>
+        <a href={link.play()}><Icon name="friend" /><span><b>Play a friend</b><small>Send a link and start from any opening</small></span></a>
+        <a href={link.review()}><Icon name="review" /><span><b>Review a game</b><small>Find your mistakes, free and unlimited</small></span></a>
+        <a href={link.puzzles}><Icon name="puzzle" /><span><b>Solve puzzles</b><small>Climb a 3D path from pawn to king</small></span></a>
+      </section>
+
+      <section className="hero">
         <div className="hero-copy">
-          <h1>Practise chess openings</h1>
-          <p className="lede">Learn a line once, then play it from memory. {allLines.length.toLocaleString('en-GB')} named lines, free, no sign-up.</p>
+          <h2>Practise chess openings</h2>
+          <p className="lede">Learn a line once, then play it from memory. {allLines.length.toLocaleString('en-GB')} named lines.</p>
           <p className="today"><b>Today: {today.name}</b> <span className="moves">{numbered(today.root.moves)}</span><br />{guides[today.name].idea}</p>
           <div className="row">
             <a className="btn primary" href={link.train('f:' + today.slug)}>Practise today’s opening</a>
@@ -53,7 +64,7 @@ export function Library() {
           </div>
         </div>
         <a className="hero-board" href={link.opening(today.slug)} aria-label={`Open ${today.name}`}><MiniBoard fen={today.root.epd} side={today.side} /></a>
-      </header>
+      </section>
 
       <section className="strip" aria-label="Today">
         <div><b>{due}</b><span>{due === 1 ? 'line' : 'lines'} due for review</span></div>
@@ -62,13 +73,6 @@ export function Library() {
         {due > 0
           ? <a className="btn primary" href={link.train('due')}>Review {due} due</a>
           : <a className="btn" href={link.train('mix')}>Mix of 10 lines</a>}
-      </section>
-
-      <section className="play-band" aria-label="Play">
-        <a href={link.puzzles}><Icon name="puzzle" /><span><b>Solve puzzles</b><small>Climb a 3D path from pawn to king</small></span></a>
-        <a href={link.play()}><Icon name="bot" /><span><b>Play the computer</b><small>24 bots, from hopeless to Stockfish</small></span></a>
-        <a href={link.play()}><Icon name="friend" /><span><b>Play a friend</b><small>Send a link and start from any opening</small></span></a>
-        <a href={link.review()}><Icon name="review" /><span><b>Review a game</b><small>Find your mistakes, free and unlimited</small></span></a>
       </section>
 
       <section className="finder">

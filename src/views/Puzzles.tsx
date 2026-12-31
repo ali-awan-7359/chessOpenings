@@ -42,7 +42,7 @@ function Hub() {
   return (
     <>
       <h1>Puzzles</h1>
-      <p className="lede hub-lede">Every puzzle you solve moves your piece along the path. {next ? `Reach level ${(c.land + 1) * 10 + 1} to become a ${next.piece}.` : 'You are a king now. The summit is all that is left.'}</p>
+      <p className="lede hub-lede">Every puzzle you solve moves your piece along the path. {next ? `Reach level ${(c.land + 1) * 10 + 1} to become a ${next.piece}.` : 'You are a king now. Only the throne is left.'}</p>
       <section className="climb" aria-label="Your path">
         <Path climb={c} big />
         <div className="climb-card">
@@ -131,7 +131,7 @@ function Gain({ before, now, climb: c, rated, o }: { before: PuzzleState; now: P
   const up = Math.floor(c.at) > Math.floor(was.at)
   return (
     <div className="gain">
-      {up && <strong>{c.top ? 'You reached the summit!' : c.land > was.land ? `Promoted! You are a ${LANDS[c.land].piece} now` : `Level ${c.level}!`}</strong>}
+      {up && <strong>{c.top ? 'You reached the throne!' : c.land > was.land ? `Promoted! You are a ${LANDS[c.land].piece} now` : `Level ${c.level}!`}</strong>}
       {points > 0 && <span>+{points} points</span>}
       {rated && o !== 'helped' && <span className={change > 0 ? 'good' : 'bad'}>{change > 0 ? '+' : '−'}{Math.abs(change)} rating</span>}
       {o === 'solved' && now.streak > 1 && <span>{now.streak} in a row</span>}

@@ -1,87 +1,109 @@
 import {
-  AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DodecahedronGeometry,
-  ExtrudeGeometry, Fog, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, LatheGeometry, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  OctahedronGeometry, PCFShadowMap, PerspectiveCamera, Points, PointsMaterial, Quaternion, Euler, Scene, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector2, Vector3, WebGLRenderer,
+  ACESFilmicToneMapping, BufferAttribute, BufferGeometry, CanvasTexture, Color, DirectionalLight, Fog, Group, HemisphereLight, InstancedMesh, Material, Matrix4, Mesh,
+  MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, MirroredRepeatWrapping, PCFShadowMap, PerspectiveCamera, PMREMGenerator, RingGeometry, Scene, Shape, ShapeGeometry, Path,
+  SpotLight, SRGBColorSpace, Texture, TextureLoader, Vector3, WebGLRenderer,
 } from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { LANDS, TOP, type PieceName } from './puzzle'
 
-/** The path in three dimensions: tile `i` is level `i`. Lands are islands, with a bridge from one to the next. */
-const TILES = Array.from({ length: TOP + 1 }, (_, i) => new Vector3(i * 2.1 + Math.floor(i / 10) * 2.6, i * 0.13 + Math.floor(i / 10) * 0.5, Math.sin(i * 0.75) * 1.45))
-/** Any place on the path, with a fraction for being between two levels. */
+/** The path: one marble column for each level, each a little higher than the last, with a wider gap between lands. */
+const STEP = 2.1, SIZE = 1.8, TALL = 9
+const TILES = Array.from({ length: TOP + 1 }, (_, i) => new Vector3(i * STEP + Math.floor(i / 10) * 1.1, i * 0.17 + Math.floor(i / 10) * 0.35, Math.sin(i * 0.62) * 1.25))
+/** Where the piece stands: it crosses its square as you earn points, and steps up when you level up. */
 export function placeAt(at: number, out = new Vector3()): Vector3 {
+  const t = Math.max(0, Math.min(TOP, at)), i = Math.floor(t + 1e-9)
+  if (i >= TOP) return out.copy(TILES[TOP])
+  const to = TILES[i + 1], from = TILES[i], far = Math.hypot(to.x - from.x, to.z - from.z), k = ((t - i) * 0.7 - 0.35) / far
+  return out.set(from.x + (to.x - from.x) * k, from.y, from.z + (to.z - from.z) * k)
+}
+/** The same line without steps, for the camera. */
+function along(at: number, out = new Vector3()) {
   const t = Math.max(0, Math.min(TOP, at)), i = Math.min(TOP - 1, Math.floor(t))
   return out.lerpVectors(TILES[i], TILES[i + 1], t - i)
 }
-/** Which level a spot is nearest to, going by how far along the path it is. */
 const levelAtX = (x: number) => { let i = 0; while (i < TOP - 1 && TILES[i + 1].x < x) i++; return Math.max(0, Math.min(TOP, i + (x - TILES[i].x) / (TILES[i + 1].x - TILES[i].x))) }
 
-/** Morning at the start, a starry night at the top. */
-const LOOKS = [
-  { sky: '#a9dcec', low: '#e6f3dc', ground: '#7fb75a', rock: '#8c7257', sun: '#fff3d6', light: 2.5 },
-  { sky: '#7fbfb4', low: '#d3e8c8', ground: '#4f8f58', rock: '#6d6152', sun: '#fff0cf', light: 2.3 },
-  { sky: '#f0b27f', low: '#fbe0b4', ground: '#c2a35e', rock: '#95714d', sun: '#ffd9a0', light: 2.4 },
-  { sky: '#d97f6d', low: '#f6c199', ground: '#8d8a74', rock: '#6b5a55', sun: '#ffbf8f', light: 2.2 },
-  { sky: '#6a55a0', low: '#d99ac0', ground: '#7d6bb0', rock: '#4c3f72', sun: '#ffc9ea', light: 2 },
-  { sky: '#16214a', low: '#4a5fa3', ground: '#dfe8f7', rock: '#596a94', sun: '#c9d8ff', light: 1.9 },
-].map((l) => ({ sky: new Color(l.sky), low: new Color(l.low), ground: l.ground, rock: l.rock, sun: new Color(l.sun), light: l.light }))
+/** Each land is cut from its own stone. The numbers tint the two marbles and may go above 1. */
+type Tint = [number, number, number]
+const STONES: { room: string; light: Tint; dark: Tint }[] = [
+  { room: '#1f2226', light: [1, 0.98, 0.95], dark: [1.1, 1.1, 1.15] }, // Carrara and Marquina
+  { room: '#13201b', light: [0.9, 0.98, 0.88], dark: [0.75, 2.3, 1.55] }, // Verde
+  { room: '#292018', light: [1.02, 0.86, 0.64], dark: [3.1, 1.9, 1.05] }, // Travertine
+  { room: '#251412', light: [1, 0.87, 0.8], dark: [4.2, 1, 0.75] }, // Rosso
+  { room: '#1f1728', light: [0.98, 0.86, 0.96], dark: [2.2, 1.15, 2.9] }, // Amethyst
+  { room: '#0c101c', light: [1, 0.94, 0.8], dark: [0.65, 0.8, 1.35] }, // Midnight and gold
+]
 
-const lathe = (points: number[][], round = 28) => new LatheGeometry(points.map(([x, y]) => new Vector2(x, y)), round)
-const FOOT = [[0, 0], [0.44, 0], [0.46, 0.06], [0.44, 0.13], [0.36, 0.17], [0.37, 0.22], [0.3, 0.27]]
-function shapes(): Record<PieceName, BufferGeometry[]> {
-  const at = (g: BufferGeometry, x: number, y: number, z = 0) => g.translate(x, y, z)
-  const ring = (n: number, r: number, y: number, make: () => BufferGeometry) => Array.from({ length: n }, (_, i) => at(make(), Math.cos((i / n) * 2 * Math.PI) * r, y, Math.sin((i / n) * 2 * Math.PI) * r))
-  const head = new Shape()
-  const nose: [number, number][] = [[-0.25, 0.24], [-0.33, 0.56], [-0.27, 0.9], [-0.1, 1.14], [-0.05, 1.32], [0.04, 1.17], [0.22, 1.06], [0.44, 0.84], [0.42, 0.72], [0.3, 0.68], [0.12, 0.76], [0.2, 0.56], [0.28, 0.38], [0.28, 0.24]]
-  nose.forEach(([x, y], i) => (i ? head.lineTo(x, y) : head.moveTo(x, y)))
-  head.closePath()
-  const eye = () => new SphereGeometry(0.035, 8, 6)
-  return {
-    pawn: [lathe([...FOOT, [0.18, 0.42], [0.14, 0.62], [0.25, 0.67], [0.25, 0.71], [0.12, 0.74]]), at(new SphereGeometry(0.235, 24, 18), 0, 0.9)],
-    knight: [lathe([...FOOT, [0.27, 0.32], [0, 0.32]]), at(new ExtrudeGeometry(head, { depth: 0.18, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.045, bevelSegments: 3 }), 0, 0, -0.09), at(eye(), 0.1, 0.97, 0.15), at(eye(), 0.1, 0.97, -0.15)],
-    bishop: [lathe([...FOOT, [0.17, 0.5], [0.13, 0.78], [0.25, 0.83], [0.25, 0.87], [0.14, 0.9], [0.23, 1.02], [0.22, 1.14], [0.12, 1.3], [0, 1.38]]), at(new SphereGeometry(0.07, 14, 10), 0, 1.43)],
-    rook: [lathe([...FOOT, [0.24, 0.42], [0.21, 0.78], [0.31, 0.86], [0.33, 0.9], [0.33, 1.05], [0.22, 1.05], [0.22, 0.98], [0, 0.98]]), ...ring(6, 0.275, 1.11, () => new BoxGeometry(0.13, 0.15, 0.13))],
-    queen: [lathe([...FOOT, [0.19, 0.5], [0.14, 0.92], [0.27, 0.98], [0.27, 1.02], [0.15, 1.06], [0.29, 1.36], [0.2, 1.33], [0, 1.4]]), ...ring(8, 0.275, 1.4, () => new SphereGeometry(0.055, 10, 8)), at(new SphereGeometry(0.09, 14, 10), 0, 1.46)],
-    king: [lathe([...FOOT, [0.21, 0.52], [0.16, 0.98], [0.29, 1.04], [0.29, 1.09], [0.17, 1.13], [0.29, 1.4], [0.2, 1.46], [0, 1.5]]), at(new BoxGeometry(0.075, 0.32, 0.075), 0, 1.64), at(new BoxGeometry(0.24, 0.075, 0.075), 0, 1.67)],
-  }
+/** The same hall every visit. */
+function dice(seed: number) { let a = seed; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
+const still = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2)
+
+/** Is the processor doing the drawing, for want of a graphics card? */
+function software() {
+  const gl = document.createElement('canvas').getContext('webgl2'), info = gl?.getExtension('WEBGL_debug_renderer_info')
+  const soft = !!info && /swiftshader|llvmpipe|software|basic render/i.test(String(gl!.getParameter(info.UNMASKED_RENDERER_WEBGL)))
+  gl?.getExtension('WEBGL_lose_context')?.loseContext()
+  return soft
 }
 
-/** The same scenery every visit. */
-function dice(seed: number) { let a = seed; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
-
-type Block = 'cyl' | 'cone' | 'ball' | 'box' | 'gem' | 'rock' | 'disc' | 'root'
-const still = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+interface Assets { pieces: Record<PieceName, BufferGeometry>; dark: Texture; light: Texture; white: Texture; black: Texture; normal: Texture; surface: Texture }
+/** The marble set, packed by scripts/build-pieces.mjs. */
+export async function loadAssets(): Promise<Assets> {
+  const loader = new TextureLoader()
+  const picture = async (name: string, colour: boolean, slab = false) => {
+    const t = await loader.loadAsync(`/marble/${name}.webp`)
+    if (colour) t.colorSpace = SRGBColorSpace
+    if (slab) t.wrapS = t.wrapT = MirroredRepeatWrapping
+    else t.flipY = false
+    t.anisotropy = 4
+    return t
+  }
+  const geometry = fetch('/marble/pieces.bin').then((r) => { if (!r.ok) throw new Error(`Pieces: ${r.status}`); return r.arrayBuffer() }).then((b) => {
+    const size = new Uint32Array(b, 0, 1)[0], head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, size))) as Record<PieceName, Record<'vertices' | 'pos' | 'normal' | 'uv' | 'index' | 'count', number>>, at = 4 + size
+    return Object.fromEntries(Object.entries(head).map(([name, h]) => {
+      const g = new BufferGeometry()
+      g.setAttribute('position', new BufferAttribute(Float32Array.from(new Int16Array(b, at + h.pos, h.vertices * 3), (v) => (v / 32767) * 4), 3))
+      g.setAttribute('normal', new BufferAttribute(new Int8Array(b, at + h.normal, h.vertices * 3), 3, true))
+      g.setAttribute('uv', new BufferAttribute(new Uint16Array(b, at + h.uv, h.vertices * 2), 2, true))
+      g.setIndex(new BufferAttribute(new Uint16Array(b, at + h.index, h.count), 1))
+      return [name, g]
+    })) as Record<PieceName, BufferGeometry>
+  })
+  const [pieces, dark, light, white, black, normal, surface] = await Promise.all([geometry, picture('dark', true, true), picture('light', true, true), picture('white', true), picture('black', true), picture('normal', false), picture('surface', false)])
+  return { pieces, dark, light, white, black, normal, surface }
+}
 
 export interface WorldOptions {
   at: number
-  /** The big view: closer to a landscape, with gentle movement and dragging to look around. */
+  /** The large view: it drifts a little, and can be dragged to look around. */
   big: boolean
   onAway?: (away: boolean) => void
 }
 
 export class World {
+  /** Settles when it can be drawn without holding up the page. */
+  ready: Promise<unknown>
+  private set = false
   private gl: WebGLRenderer
   private scene = new Scene()
-  private camera = new PerspectiveCamera(36, 2, 0.1, 90)
-  private sun = new DirectionalLight('#fff', 2.4)
-  private sky = new HemisphereLight('#fff', '#8a9a70', 1.5)
+  private camera = new PerspectiveCamera(32, 2, 0.5, 70)
+  private key = new DirectionalLight('#fff1dc', 2.6)
+  private lamp = new SpotLight('#ffe2b0', 90, 16, 0.42, 0.9, 1.6)
+  private fill = new HemisphereLight('#cfd8e6', '#1a1512', 0.35)
   private hero = new Group()
-  private body = new Group()
+  private body!: Mesh
   private rank = -1
-  private parts = shapes()
-  private skin = new MeshStandardMaterial({ color: '#fbf3df', roughness: 0.32 })
-  private gold = new MeshStandardMaterial({ color: '#f0b93a', roughness: 0.28, metalness: 0.35 })
-  private tiles!: InstancedMesh
-  private pips!: InstancedMesh
-  private pipAt: number[] = []
-  private halo: Mesh
-  private bits: InstancedMesh
-  private sparks: { p: Vector3; v: Vector3; spin: number }[] = []
-  private clouds: InstancedMesh
-  private stars: Points
-  private haze = new Color()
+  private marble: Material
+  private brass: Material
+  private frames!: InstancedMesh
+  private glow: Mesh
   private at: number
-  private trip?: { from: number; to: number; t: number; hops: number; time: number }
-  private cheer = 0
+  private trip?: { a: Vector3; b: Vector3; to: number; t: number; time: number; lift: number }
+  /** A new piece coming down in place of the old one. */
+  private swap?: { t: number; rank: number }
+  private ring = 0
   /** Where the camera looks, as a level. */
   private view: number
   private goal: number
@@ -90,50 +112,52 @@ export class World {
   private frame = 0
   private last = 0
   private clock = 0
-  /** 0 is everything, 1 is plainer drawing, 2 also stops the idle movement. */
-  private thrift = 0
-  private slow = 0
   private seen = true
   private dead = false
+  /** 0 is everything, 1 is plainer drawing, 2 also stops the drift, 3 is for no graphics card at all. */
+  private thrift = 0
+  private slow = 0
   private watch: ResizeObserver
   private sight: IntersectionObserver
   private canvas: HTMLCanvasElement
 
-  constructor(private host: HTMLElement, private opts: WorldOptions) {
-    this.gl = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' })
+  constructor(private host: HTMLElement, private art: Assets, private opts: WorldOptions) {
+    if (software()) this.thrift = 3
+    this.gl = new WebGLRenderer({ antialias: !this.thrift, powerPreference: 'low-power' })
     this.canvas = this.gl.domElement
     host.append(this.canvas)
-    this.gl.shadowMap.enabled = true
+    this.gl.toneMapping = ACESFilmicToneMapping
+    this.gl.toneMappingExposure = 1.05
+    this.gl.shadowMap.enabled = !this.thrift
     this.gl.shadowMap.type = PCFShadowMap
     this.at = this.view = this.goal = opts.at
 
-    this.scene.fog = new Fog('#fff', 16, 46)
-    this.sun.castShadow = true
-    this.sun.shadow.mapSize.set(1024, 1024)
-    this.sun.shadow.bias = -0.0012
-    this.sun.shadow.normalBias = 0.03
-    Object.assign(this.sun.shadow.camera, { left: -13, right: 13, top: 11, bottom: -11, near: 1, far: 40 })
-    this.scene.add(this.sun, this.sun.target, this.sky, new AmbientLight('#fff', 0.35))
+    if (this.thrift) this.fill.intensity = 1.5
+    else {
+      const studio = new PMREMGenerator(this.gl), room = new RoomEnvironment()
+      this.scene.environment = studio.fromScene(room, 0.03).texture
+      this.scene.environmentIntensity = 0.38
+      room.dispose(); studio.dispose()
+    }
+    this.scene.background = new Color()
+    this.scene.fog = new Fog('#000', 13, 34)
+    this.key.castShadow = !this.thrift
+    this.key.shadow.mapSize.set(2048, 2048)
+    this.key.shadow.bias = -0.0006
+    this.key.shadow.normalBias = 0.025
+    this.key.shadow.radius = 5
+    Object.assign(this.key.shadow.camera, { left: -13, right: 13, top: 9, bottom: -9, near: 1, far: 40 })
+    this.scene.add(this.key, this.key.target, this.lamp, this.lamp.target, this.fill)
+
+    this.marble = this.matter({ map: art.white, normalMap: art.normal, roughnessMap: art.surface, aoMap: art.surface })
+    this.brass = this.matter({ color: '#c8973f', metalness: 1, roughness: 0.27, normalMap: art.normal, envMapIntensity: 2.6 })
     this.build()
-
-    this.halo = new Mesh(new TorusGeometry(0.86, 0.05, 8, 48), new MeshBasicMaterial({ color: '#ffd23f', transparent: true }))
-    this.halo.rotation.x = Math.PI / 2
-    this.scene.add(this.halo)
-    this.hero.add(this.body)
-    this.scene.add(this.hero)
+    this.glow = new Mesh(new RingGeometry(0.9, 0.96, 64), new MeshBasicMaterial({ color: '#ffd68a', transparent: true, opacity: 0, depthWrite: false, fog: false }))
+    this.glow.rotation.x = -Math.PI / 2
+    this.scene.add(this.glow, this.hero)
     this.dress(this.landOf(this.at))
-
-    this.bits = new InstancedMesh(new BoxGeometry(0.11, 0.02, 0.16), new MeshBasicMaterial(), 90)
-    const colors = ['#ff5d5d', '#ffd23f', '#5dd39e', '#4ea8ff', '#c77dff', '#ffffff']
-    for (let i = 0; i < 90; i++) this.bits.setColorAt(i, new Color(colors[i % colors.length]))
-    this.bits.visible = false
-    this.bits.frustumCulled = false
-    this.scene.add(this.bits)
-
-    this.clouds = this.makeClouds()
-    this.stars = this.makeStars()
     this.paint()
-    this.place(0)
+    this.place()
 
     this.watch = new ResizeObserver(() => this.resize())
     this.watch.observe(host)
@@ -147,173 +171,134 @@ export class World {
       this.canvas.addEventListener('pointermove', this.drag)
       for (const e of ['pointerup', 'pointercancel'] as const) this.canvas.addEventListener(e, this.drop)
     }
-    this.resize()
+    const aside = this.gl.getContext().getExtension('KHR_parallel_shader_compile')
+    this.ready = (aside ? this.gl.compileAsync(this.scene, this.camera) : Promise.resolve()).then(() => { this.set = true; if (!this.dead) this.resize() })
   }
 
   private landOf = (at: number) => Math.min(LANDS.length - 1, Math.floor(at / 10 + 1e-9))
 
   /* Building */
 
+  /** What things are made of. Without a graphics card, getting the real thing ready would freeze the page for seconds, so it is a plain material there. */
+  private matter(m: MeshStandardMaterialParameters): Material {
+    if (this.thrift < 3) return new MeshStandardMaterial(m)
+    const { map, color, vertexColors, transparent, depthWrite } = m
+    return new MeshLambertMaterial(Object.fromEntries(Object.entries({ map, color, vertexColors, transparent, depthWrite }).filter(([, v]) => v !== undefined)))
+  }
+  /** Polished stone whose veins run on from one column to the next, sinking into the dark towards its foot. */
+  private stone(map: Texture) {
+    const m = this.matter({ map, roughness: 0.24 })
+    m.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vDeep;')
+        .replace('#include <uv_vertex>', `#include <uv_vertex>
+          vec3 far = (instanceMatrix * vec4(position, 1.0)).xyz;
+          vMapUv = (abs(normal.y) > 0.5 ? far.xz : vec2(far.x + far.z, far.y)) * 0.21;
+          vDeep = ${(TALL / 2).toFixed(1)} - position.y;`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vDeep;')
+        .replace('#include <fog_fragment>', '#include <fog_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(0.3, 5.2, vDeep));')
+    }
+    return m
+  }
   private build() {
-    const kit = new Map<Block, { m: Matrix4; c: Color }[]>()
-    const add = (b: Block, color: string, x: number, y: number, z: number, sx: number, sy = sx, sz = sx, turn = 0, lean = 0) => {
-      const list = kit.get(b) ?? kit.set(b, []).get(b)!
-      list.push({ m: new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromEuler(new Euler(lean, turn, 0)), new Vector3(sx, sy, sz)), c: new Color(color) })
-    }
-    const path: Vector3[] = []
-    for (let t = 0; t <= TOP; t += 0.25) path.push(placeAt(t))
-    const clear = (x: number, z: number, r: number) => path.every((p) => Math.hypot(p.x - x, p.z - z) > 0.85 + r)
-
-    for (let i = 0; i <= TOP; i++) {
-      const land = this.landOf(i), look = LOOKS[land], p = TILES[i], r = dice(i * 97 + 5)
-      // The island: a green cap on a rock that narrows underneath. Neighbours overlap into one piece of land.
-      const wide = 2.35 + r() * 0.5, dz = (r() - 0.5) * 0.7, top = p.y - 0.16
-      add('disc', look.ground, p.x, top - 0.2, p.z + dz, wide, 0.4, wide, r() * 3)
-      const deep = 2.2 + r() * 1.2
-      add('root', look.rock, p.x, top - 0.36 - deep / 2, p.z + dz, wide * 0.93, deep, wide * 0.93, r() * 3)
-      for (let n = 0; n < 9; n++) {
-        const a = r() * Math.PI * 2, d = 1.1 + r() * (wide - 1.35), x = p.x + Math.cos(a) * d, z = p.z + dz + Math.sin(a) * d * 0.95, s = 0.75 + r() * 0.5
-        // Anything between the path and the camera stays small, so it never hides a level.
-        const front = path.some((q) => Math.abs(q.x - x) < 1 && z > q.z)
-        if (!clear(x, z, 0.22)) continue
-        this.scenery(land, add, x, top, z, front ? s * 0.4 : s, r)
-      }
-    }
-    // What waits at the end of each land: the piece you are about to become.
-    LANDS.forEach(({ piece }, w) => {
-      if (!w) return
-      const p = TILES[w * 10]
-      const g = new Group()
-      for (const geo of this.parts[piece]) { const m = new Mesh(geo, this.gold); m.castShadow = true; g.add(m) }
-      g.position.set(p.x + 0.2, p.y + 0.55, p.z - 2)
-      g.scale.setScalar(1.45)
-      this.scene.add(g)
-      add('cyl', '#efe7d6', p.x + 0.2, p.y + 0.12, p.z - 2, 1.05, 0.85, 1.05)
-      add('disc', '#d8ccb4', p.x + 0.2, p.y + 0.5, p.z - 2, 1.15, 0.12, 1.15)
-      add('disc', LOOKS[w].ground, p.x + 0.2, p.y - 0.5, p.z - 1.9, 1.9, 0.6, 1.9)
+    const block = new RoundedBoxGeometry(SIZE, TALL, SIZE, 3, 0.045)
+    const slabs: Record<'light' | 'dark', { p: Vector3; c: Color }[]> = { light: [], dark: [] }
+    const crowd = new Map<PieceName, Matrix4[]>()
+    const column = (kind: 'light' | 'dark', x: number, y: number, z: number, land: number, dim = 1) => slabs[kind].push({ p: new Vector3(x, y - TALL / 2, z), c: new Color(...STONES[land][kind]).multiplyScalar(dim) })
+    TILES.forEach((p, i) => {
+      const land = this.landOf(i), r = dice(i * 131 + 9)
+      column(i % 2 ? 'dark' : 'light', p.x, p.y, p.z, land)
+      if (i && i % 10 === 0) return // the statue stands here
+      // Behind the path, rows of columns at uneven heights, some of them with a piece looking on.
+      const back = p.y - 0.75 + r() * 0.95
+      column('dark', p.x, back, p.z - STEP, land, 0.7)
+      if (r() < 0.62) { const list = crowd.get(LANDS[land].piece) ?? crowd.set(LANDS[land].piece, []).get(LANDS[land].piece)!; list.push(new Matrix4().makeRotationY(r() * 0.5 - 0.25).setPosition(p.x, back, p.z - STEP)) }
+      column('dark', p.x, p.y - 1 + r() * 2.4, p.z - STEP * 2, land, 0.5)
+      if (r() < 0.8) column('dark', p.x, p.y - 0.2 + r() * 3.6, p.z - STEP * 3, land, 0.38)
+      // In front they stay well below, so that they never hide a level.
+      if (r() < 0.8) column('dark', p.x, p.y - 1.3 - r() * 1.3, p.z + STEP, land, 0.5)
     })
-
-    const geo: Record<Block, BufferGeometry> = {
-      cyl: new CylinderGeometry(0.5, 0.5, 1, 14), cone: new ConeGeometry(0.5, 1, 9), ball: new IcosahedronGeometry(0.5, 1), box: new BoxGeometry(1, 1, 1),
-      gem: new OctahedronGeometry(0.5), rock: new DodecahedronGeometry(0.5), disc: new CylinderGeometry(1, 0.97, 1, 11), root: new CylinderGeometry(1, 0.35, 1, 8),
-    }
-    for (const [b, list] of kit) {
-      const mesh = new InstancedMesh(geo[b], new MeshStandardMaterial({ roughness: b === 'gem' ? 0.25 : 0.85, flatShading: b !== 'cyl' }), list.length)
-      list.forEach(({ m, c }, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, c) })
-      mesh.castShadow = b !== 'root' && b !== 'disc'
-      mesh.receiveShadow = true
+    for (const kind of ['light', 'dark'] as const) {
+      const mesh = new InstancedMesh(block, this.stone(this.art[kind]), slabs[kind].length)
+      slabs[kind].forEach(({ p, c }, i) => { mesh.setMatrixAt(i, new Matrix4().setPosition(p)); mesh.setColorAt(i, c) })
+      mesh.castShadow = mesh.receiveShadow = true
       this.scene.add(mesh)
     }
-
-    this.tiles = new InstancedMesh(new BoxGeometry(1.24, 0.24, 1.24), new MeshStandardMaterial({ roughness: 0.55 }), TOP + 1)
-    TILES.forEach((p, i) => this.tiles.setMatrixAt(i, new Matrix4().makeTranslation(p.x, p.y - 0.12, p.z)))
-    this.tiles.receiveShadow = this.tiles.castShadow = true
-    this.scene.add(this.tiles)
-    // Stepping stones between the tiles, more of them where a bridge has to reach further.
-    const spots: Vector3[] = []
-    for (let i = 0; i < TOP; i++) {
-      const far = i % 10 === 9, n = far ? 6 : 2, start = far ? 0.2 : 0.4, step = far ? 0.12 : 0.2
-      for (let k = 0; k < n; k++) { this.pipAt.push(i + start + k * step); spots.push(placeAt(i + start + k * step)) }
+    const ebony = this.matter({ map: this.art.black, normalMap: this.art.normal, roughnessMap: this.art.surface, aoMap: this.art.surface, envMapIntensity: 1.6 })
+    for (const [piece, list] of crowd) {
+      const mesh = new InstancedMesh(this.art.pieces[piece], ebony, list.length)
+      list.forEach((m, i) => mesh.setMatrixAt(i, m))
+      mesh.castShadow = mesh.receiveShadow = true
+      this.scene.add(mesh)
     }
-    this.pips = new InstancedMesh(new CylinderGeometry(0.15, 0.17, 0.12, 14), new MeshStandardMaterial({ roughness: 0.6 }), spots.length)
-    spots.forEach((p, i) => this.pips.setMatrixAt(i, new Matrix4().makeTranslation(p.x, p.y - 0.07, p.z)))
-    this.pips.receiveShadow = true
-    this.scene.add(this.pips)
+    // At the end of each land stands, in brass, the piece you are about to become.
+    LANDS.forEach(({ piece }, w) => {
+      if (!w) return
+      const p = TILES[w * 10], m = new Mesh(this.art.pieces[piece], this.brass)
+      m.position.set(p.x, p.y + 0.35, p.z - STEP); m.scale.setScalar(1.55); m.rotation.y = piece === 'knight' ? 0.9 : 0
+      m.castShadow = m.receiveShadow = true
+      const foot = new InstancedMesh(block, this.stone(this.art.dark), 1)
+      foot.setMatrixAt(0, new Matrix4().setPosition(p.x, p.y + 0.35 - TALL / 2, p.z - STEP)); foot.setColorAt(0, new Color(...STONES[w].dark))
+      foot.receiveShadow = foot.castShadow = true
+      this.scene.add(m, foot)
+    })
+    // An inlay round every square of the path. It turns to brass when you get there.
+    const edge = SIZE / 2 - 0.09, rim = 0.045, line = new Shape(), hole = new Path()
+    const box = (s: Shape | Path, e: number) => { s.moveTo(-e, -e); s.lineTo(e, -e); s.lineTo(e, e); s.lineTo(-e, e); s.lineTo(-e, -e) }
+    box(line, edge); box(hole, edge - rim); line.holes.push(hole)
+    this.frames = new InstancedMesh(new ShapeGeometry(line).rotateX(-Math.PI / 2), this.matter({ metalness: 1, roughness: 0.3, envMapIntensity: 3 }), TOP + 1)
+    TILES.forEach((p, i) => this.frames.setMatrixAt(i, new Matrix4().setPosition(p.x, p.y + 0.006, p.z)))
+    this.frames.frustumCulled = false
+    this.frames.receiveShadow = true
+    this.scene.add(this.frames)
     this.numbers()
   }
 
-  private scenery(land: number, add: (b: Block, c: string, x: number, y: number, z: number, sx: number, sy?: number, sz?: number, turn?: number, lean?: number) => void, x: number, y: number, z: number, s: number, r: () => number) {
-    const k = r(), of = (...c: string[]) => c[Math.floor(r() * c.length)], turn = r() * 6
-    if (land === 0) {
-      if (k < 0.4) { add('cyl', '#8a5a3a', x, y + 0.25 * s, z, 0.14 * s, 0.55 * s, 0.14 * s); add('ball', of('#5fa845', '#74bb4e', '#8cc95a'), x, y + 0.85 * s, z, 0.95 * s, 0.9 * s, 0.95 * s, turn) }
-      else if (k < 0.65) add('ball', of('#6db04c', '#83c057'), x, y + 0.1, z, 0.5 * s, 0.38 * s, 0.5 * s, turn)
-      else { add('cyl', '#5b9a45', x, y + 0.1, z, 0.03, 0.25, 0.03); add('ball', of('#ff7d8f', '#ffd54d', '#ffffff', '#c690ff'), x, y + 0.24, z, 0.16) }
-    } else if (land === 1) {
-      if (k < 0.75) { const c = of('#2f6d48', '#3a7f50', '#285c43'); add('cyl', '#6b4a35', x, y + 0.15, z, 0.14 * s, 0.4, 0.14 * s); add('cone', c, x, y + 0.7 * s, z, 1.05 * s, 0.95 * s, 1.05 * s, turn); add('cone', c, x, y + 1.2 * s, z, 0.78 * s, 0.85 * s, 0.78 * s, turn) }
-      else if (k < 0.9) add('rock', '#8b958c', x, y + 0.1, z, 0.55 * s, 0.4 * s, 0.5 * s, turn)
-      else { add('cyl', '#f3ead7', x, y + 0.09, z, 0.09, 0.24, 0.09); add('cone', '#d9534a', x, y + 0.26, z, 0.32, 0.17, 0.32) }
-    } else if (land === 2) {
-      if (k < 0.4) { const h = (0.6 + r() * 1.1) * s; add('cyl', '#eadcbf', x, y + h / 2, z, 0.3 * s, h, 0.3 * s); add('box', '#f5ead2', x, y + h, z, 0.46 * s, 0.12, 0.46 * s, turn) }
-      else if (k < 0.7) add('cone', of('#6f8a45', '#5f7a3e'), x, y + 0.65 * s, z, 0.42 * s, 1.5 * s, 0.42 * s, turn)
-      else add('box', '#dcc9a3', x, y + 0.06, z, 0.5 * s, 0.26 * s, 0.32 * s, turn, 0.2)
-    } else if (land === 3) {
-      if (k < 0.42) { const h = (0.95 + r() * 0.8) * s; add('cyl', '#b3aa9f', x, y + h / 2, z, 0.62 * s, h, 0.62 * s); add('cyl', '#c4bbb0', x, y + h, z, 0.76 * s, 0.16, 0.76 * s); add('cone', of('#a63d3d', '#33518a'), x, y + h + 0.4 * s, z, 0.78 * s, 0.7 * s, 0.78 * s, turn) }
-      else if (k < 0.7) add('box', '#a39a8f', x, y + 0.2 * s, z, 0.8 * s, 0.5 * s, 0.3 * s, turn)
-      else { add('cyl', '#5a4636', x, y + 0.4 * s, z, 0.05, 0.95 * s, 0.05); add('box', of('#d6483f', '#f0b93a'), x + 0.17 * s, y + 0.72 * s, z, 0.32 * s, 0.22 * s, 0.03) }
-    } else if (land === 4) {
-      if (k < 0.55) { const c = of('#e58bd0', '#9d86ff', '#6fd3ff', '#ffb3da'); add('gem', c, x, y + 0.5 * s, z, 0.42 * s, 1.4 * s, 0.42 * s, turn, 0.12); add('gem', c, x + 0.22 * s, y + 0.25 * s, z + 0.08, 0.26 * s, 0.75 * s, 0.26 * s, turn, -0.25) }
-      else if (k < 0.85) { add('cyl', '#5c4a86', x, y + 0.25 * s, z, 0.12 * s, 0.55 * s, 0.12 * s); add('ball', of('#f2a6d8', '#c99bff'), x, y + 0.8 * s, z, 0.9 * s, 0.75 * s, 0.9 * s, turn) }
-      else add('ball', '#fff2b8', x, y + 0.12, z, 0.16)
-    } else {
-      if (k < 0.45) { const h = (1.2 + r() * 1.2) * s; add('cone', '#7f92bd', x, y + h / 2 - 0.05, z, 1.3 * s, h, 1.3 * s, turn); add('cone', '#ffffff', x, y + h * 0.8 - 0.04, z, 0.56 * s, h * 0.43, 0.56 * s, turn) }
-      else if (k < 0.75) { add('cyl', '#5a4a48', x, y + 0.1, z, 0.12 * s, 0.3, 0.12 * s); add('cone', '#eaf2ff', x, y + 0.68 * s, z, 0.85 * s, 1.15 * s, 0.85 * s, turn) }
-      else add('gem', '#a8dcff', x, y + 0.2 * s, z, 0.26 * s, 0.75 * s, 0.26 * s, turn, 0.2)
-    }
-  }
-
-  /** Level numbers, all drawn on one picture and laid flat on the tiles. */
+  /** Level numbers, brass on dark stone and bronze on light, all from one picture, set into the near corner of each square. */
   private numbers() {
     const cell = 128, c = Object.assign(document.createElement('canvas'), { width: cell * 8, height: cell * 8 }), x = c.getContext('2d')!
-    x.font = `800 62px 'Archivo Variable', system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'
-    const pos: number[] = [], uv: number[] = [], index: number[] = [], h = 0.5
+    x.font = `700 76px 'Archivo Variable', system-ui, sans-serif`; x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.fillStyle = '#fff'
+    const pos: number[] = [], uv: number[] = [], normal: number[] = [], tone: number[] = [], index: number[] = [], w = 0.74, left = -SIZE / 2 + 0.17, near = SIZE / 2 - 0.08
     TILES.slice(0, TOP).forEach((p, i) => {
       const u = i % 8, v = Math.floor(i / 8)
-      x.fillText(String(i + 1), (u + 0.5) * cell, (v + 0.54) * cell)
-      for (const [dx, dz, a, b] of [[-h, h, 0, 1], [h, h, 1, 1], [h, -h, 1, 0], [-h, -h, 0, 0]]) { pos.push(p.x + dx, p.y + 0.006, p.z + dz); uv.push((u + a) / 8, 1 - (v + b) / 8) }
+      x.fillText(String(i + 1), u * cell + 6, v * cell + 104)
+      for (const [dx, dz, a, b] of [[left, near, 0, 1], [left + w, near, 1, 1], [left + w, near - w, 1, 0], [left, near - w, 0, 0]]) { pos.push(p.x + dx, p.y + 0.008, p.z + dz); uv.push((u + a) / 8, 1 - (v + b) / 8); normal.push(0, 1, 0); tone.push(...(i % 2 ? [0.75, 0.43, 0.1] : [0.09, 0.05, 0.02])) }
       index.push(...[0, 1, 2, 0, 2, 3].map((n) => i * 4 + n))
     })
     const g = new BufferGeometry()
-    g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setIndex(index)
+    for (const [name, data, size] of [['position', pos, 3], ['uv', uv, 2], ['normal', normal, 3], ['color', tone, 3]] as const) g.setAttribute(name, new BufferAttribute(new Float32Array(data), size))
+    g.setIndex(index)
     const t = new CanvasTexture(c)
-    t.colorSpace = SRGBColorSpace; t.minFilter = LinearFilter; t.generateMipmaps = false
-    this.scene.add(new Mesh(g, new MeshBasicMaterial({ map: t, transparent: true, color: '#1c1a16', opacity: 0.62, depthWrite: false })))
+    t.anisotropy = 8
+    this.scene.add(new Mesh(g, this.matter({ map: t, vertexColors: true, metalness: 0.6, roughness: 0.4, envMapIntensity: 2.5, transparent: true, depthWrite: false })))
   }
 
-  private makeClouds() {
-    const seeds: Vector3[] = [], r = dice(11), parts: Vector3[] = [], size: number[] = []
-    for (let i = 0; i < 24; i++) { const s = new Vector3(-12 + (i / 24) * 176 + r() * 4, -2.5 + (i / 24) * 11 + r() * 4, -9 - r() * 9); for (let k = 0; k < 4; k++) { seeds.push(s); parts.push(new Vector3((k - 1.5) * 0.95, r() * 0.25, r() * 0.5)); size.push(k === 1 || k === 2 ? 1.7 + r() * 0.7 : 0.9 + r() * 0.5) } }
-    const mesh = new InstancedMesh(new IcosahedronGeometry(0.6, 1), new MeshStandardMaterial({ color: '#fff', roughness: 1  }), seeds.length)
-    seeds.forEach((s, i) => mesh.setMatrixAt(i, new Matrix4().makeScale(size[i] * 1.2, size[i] * 0.75, size[i]).setPosition(s.x + parts[i].x, s.y + parts[i].y, s.z + parts[i].z)))
-    this.scene.add(mesh)
-    return mesh
-  }
-  private makeStars() {
-    const r = dice(3), p = new Float32Array(500 * 3)
-    for (let i = 0; i < 500; i++) { p[i * 3] = (r() - 0.5) * 90; p[i * 3 + 1] = -14 + r() * 34; p[i * 3 + 2] = -34 - r() * 8 }
-    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(p, 3))
-    const s = new Points(g, new PointsMaterial({ color: '#fff', size: 0.16, transparent: true, opacity: 0, fog: false, depthWrite: false }))
-    this.scene.add(s)
-    return s
-  }
-
-  /** Put the right piece on the board for this land. */
+  /** Put the right piece on the path for this land. */
   private dress(land: number) {
     if (land === this.rank) return
     this.rank = land
-    this.body.clear()
-    for (const g of this.parts[LANDS[land].piece]) { const m = new Mesh(g, this.skin); m.castShadow = true; this.body.add(m) }
+    this.hero.clear()
+    this.body = new Mesh(this.art.pieces[LANDS[land].piece], this.marble)
+    this.body.rotation.y = LANDS[land].piece === 'knight' ? 0.9 : 0
+    this.body.castShadow = this.body.receiveShadow = true
+    this.hero.add(this.body)
   }
-  /** Colour in the tiles behind you. */
   private paint() {
     const now = Math.floor(this.at + 1e-9), c = new Color()
-    for (let i = 0; i <= TOP; i++) this.tiles.setColorAt(i, c.set(i === now ? '#ffd23f' : i < now ? (i % 2 ? '#7fb765' : '#f7edd3') : i % 2 ? '#8f9a92' : '#d5d8d0'))
-    this.pipAt.forEach((t, i) => this.pips.setColorAt(i, c.set(t <= this.at ? '#ffd23f' : '#c3c8c0')))
-    this.tiles.instanceColor!.needsUpdate = this.pips.instanceColor!.needsUpdate = true
-    const p = TILES[Math.min(TOP, now)]
-    this.halo.position.set(p.x, p.y + 0.02, p.z)
+    for (let i = 0; i <= TOP; i++) this.frames.setColorAt(i, c.set(i <= now ? '#ffc65e' : '#3b3936'))
+    this.frames.instanceColor!.needsUpdate = true
     this.host.dataset.at = this.at.toFixed(2)
   }
 
   /* Moving */
 
-  /** Hop to a new place on the path. */
+  /** Move the piece to a new place, the way a hand would. */
   travel(to: number) {
     if (this.dead || Math.abs(to - (this.trip?.to ?? this.at)) < 1e-6) return
     this.goal = to
     this.setAway()
     if (still()) { this.at = this.view = to; this.trip = undefined; this.dress(this.landOf(to)); this.paint(); this.wake(); return }
-    const from = this.at, hops = Math.max(1, Math.min(6, Math.ceil(Math.abs(to - from) * 2)))
-    this.trip = { from, to, t: 0, hops, time: hops * 0.46 }
+    const a = this.hero.position.clone(), b = placeAt(to), far = a.distanceTo(b), step = Math.floor(to + 1e-9) !== Math.floor(this.at + 1e-9)
+    this.trip = { a, b, to, t: 0, time: Math.min(2.4, 0.55 + far * 0.22), lift: step ? 0.75 + Math.min(1.2, far * 0.08) : 0.12 }
     this.wake()
   }
   /** Look at a land without moving the piece, or back at the piece. */
@@ -323,116 +308,94 @@ export class World {
   private grab = (e: PointerEvent) => { this.pull = { x: e.clientX, from: this.view }; this.canvas.setPointerCapture(e.pointerId); this.canvas.style.cursor = 'grabbing' }
   private drag = (e: PointerEvent) => {
     if (!this.pull) return
-    const start = placeAt(this.pull.from).x
-    this.goal = levelAtX(start - ((e.clientX - this.pull.x) / this.canvas.clientWidth) * 17 * Math.min(1.4, this.camera.aspect / 1.9))
+    this.goal = levelAtX(along(this.pull.from).x - ((e.clientX - this.pull.x) / this.canvas.clientWidth) * 16 * Math.min(1.4, this.camera.aspect / 1.9))
     this.setAway()
     this.wake()
   }
   private drop = () => { this.pull = undefined; this.canvas.style.cursor = 'grab' }
 
-  private party(big: boolean) {
-    this.cheer = 1
-    const n = big ? 90 : 50
-    this.sparks = Array.from({ length: n }, () => { const a = Math.random() * 6.3, s = 1 + Math.random() * 2.2; return { p: this.hero.position.clone().add(new Vector3(0, 1, 0)), v: new Vector3(Math.cos(a) * s, 3 + Math.random() * 3, Math.sin(a) * s), spin: Math.random() * 6 } })
-    this.bits.count = n
-    this.bits.visible = true
-  }
-
   /** Put everything where it belongs for this moment. */
-  private place(dt: number) {
-    const spot = placeAt(this.at)
-    let lift = 0, squash = 1, turn = 0
+  private place() {
     if (this.trip) {
-      const k = this.trip.t / this.trip.time * this.trip.hops, f = k % 1
-      lift = Math.sin(f * Math.PI) * 0.85
-      squash = f < 0.12 ? 0.86 + f : f > 0.88 ? 0.86 + (1 - f) : 1.05
-    } else if (this.opts.big && !still()) squash = 1 + Math.sin(this.clock * 2.2) * 0.012
-    if (this.cheer > 0) { turn = (1 - this.cheer) * Math.PI * 2; lift += Math.sin((1 - this.cheer) * Math.PI) * 1.1 }
-    this.hero.position.set(spot.x, spot.y + lift, spot.z)
-    this.hero.rotation.y = turn + (this.rank === 1 ? -0.35 : 0)
-    this.hero.scale.set(1.15 / Math.sqrt(squash), 1.15 * squash, 1.15 / Math.sqrt(squash))
-    ;(this.halo.material as MeshBasicMaterial).opacity = 0.65 + Math.sin(this.clock * 3) * 0.3
-    if (this.sparks.length) {
-      const m = new Matrix4(), q = new Quaternion(), e = new Euler(), one = new Vector3(1, 1, 1)
-      this.sparks.forEach((s, i) => { s.v.y -= 9 * dt; s.p.addScaledVector(s.v, dt); this.bits.setMatrixAt(i, m.compose(s.p, q.setFromEuler(e.set(s.spin + this.clock * 9, s.spin, this.clock * 6)), one)) })
-      this.bits.instanceMatrix.needsUpdate = true
-      if (this.sparks.every((s) => s.v.y < -9)) { this.sparks = []; this.bits.visible = false }
-    }
-    this.clouds.position.x = Math.sin(this.clock * 0.08) * 1.6
+      const { a, b, t, time, lift } = this.trip, k = ease(t / time)
+      this.hero.position.lerpVectors(a, b, k)
+      // Up before it goes across, and down after, so it clears the edge of the next column.
+      this.hero.position.y = a.y + (b.y - a.y) * Math.min(1, k * 1.6) + Math.sin(Math.min(1, (t / time) * 1.02) * Math.PI) ** 0.7 * lift
+    } else placeAt(this.at, this.hero.position)
+    const base = this.hero.position
+    if (this.swap) { const t = this.swap.t; base.y += t < 0.45 ? 9 * (t / 0.45) ** 2 : 5 * (1 - (t - 0.45) / 0.55) ** 3 }
+    const g = this.glow.material as MeshBasicMaterial, spot = TILES[Math.min(TOP, Math.floor(this.at + 1e-9))]
+    g.opacity = this.ring * 0.9
+    this.glow.scale.setScalar(1 + (1 - this.ring) * 2.6)
+    this.glow.position.set(spot.x, spot.y + 0.03, spot.z)
 
-    const eye = placeAt(this.view), narrow = Math.max(1, 1.55 / this.camera.aspect), zoom = this.opts.big ? narrow : Math.min(1.5, narrow)
-    eye.z *= 0.4
-    const back = this.opts.big ? new Vector3(-1.2, 5.6, 10.8) : new Vector3(-1, 3.4, 6.6)
+    const { big } = this.opts, eye = along(this.view), wide = this.camera.aspect > 1.3, zoom = Math.max(1, (big ? 1.5 : 1.35) / this.camera.aspect) ** 0.8
+    eye.z *= 0.35
+    const drift = big && !still() ? Math.sin(this.clock * 0.22) * 0.35 : 0
+    const back = big ? new Vector3(-3 + drift, 6.2, 12) : new Vector3(-2, 4.6, 8.6)
     this.camera.position.copy(eye).addScaledVector(back, zoom)
-    // In the big view the card covers the lower left on a wide screen and the whole foot on a narrow one, so look past it.
-    const wide = this.camera.aspect > 1.3
-    this.camera.lookAt(eye.x + (this.opts.big ? (wide ? -0.7 : 0.5) : 0.5), eye.y + (this.opts.big ? (wide ? -0.15 : -1.1) : 0.65), eye.z - (this.opts.big ? 0.5 : 0.2))
-    this.sun.position.set(eye.x - 7, eye.y + 13, eye.z + 6)
-    this.sun.target.position.copy(eye)
-    this.stars.position.set(eye.x, eye.y, 0)
-    // The time of day follows the camera.
-    const w = Math.max(0, Math.min(LANDS.length - 1, (this.view - 5) / 10)), a = LOOKS[Math.floor(w)], b = LOOKS[Math.min(LANDS.length - 1, Math.floor(w) + 1)], f = w % 1
-    const fog = this.scene.fog as Fog
-    fog.color.lerpColors(a.sky, b.sky, f)
-    // The sky is a gradient behind the drawing, lighter towards the horizon.
-    const low = this.haze.lerpColors(a.low, b.low, f)
-    this.host.style.background = `linear-gradient(#${fog.color.getHexString()} 15%, #${low.getHexString()} 95%)`
-    fog.color.lerp(low, 0.35)
-    this.sun.color.lerpColors(a.sun, b.sun, f)
-    this.sun.intensity = a.light + (b.light - a.light) * f
-    this.sky.color.lerpColors(a.low, b.low, f)
-    ;(this.stars.material as PointsMaterial).opacity = Math.max(0, w - 3.4) / 1.6
-    ;(this.clouds.material as MeshStandardMaterial).color.set('#fff').lerp(low, 0.25 + w * 0.12)
+    // In the large view a card covers the lower left of a wide screen and the foot of a narrow one, so look past it.
+    if (big) this.camera.lookAt(eye.x + (wide ? -0.9 : 0.3), eye.y + (wide ? 0.15 : -0.7), eye.z - 0.6)
+    else this.camera.lookAt(eye.x + 0.35, eye.y + 0.75, eye.z - 0.3)
+    this.key.position.set(eye.x - 6, eye.y + 11, eye.z + 5.5)
+    this.key.target.position.copy(eye)
+    // A lamp follows the piece, so the eye does too.
+    const at = this.trip || this.swap ? base : placeAt(this.at)
+    this.lamp.position.set(at.x + 1.6, spot.y + 8, at.z + 2.6)
+    this.lamp.target.position.set(at.x, spot.y, at.z)
+    const w = Math.max(0, Math.min(LANDS.length - 1, (this.view - 5) / 10)), i = Math.floor(w), room = this.scene.background as Color
+    room.set(STONES[i].room).lerp(new Color(STONES[Math.min(LANDS.length - 1, i + 1)].room), w - i)
+    ;(this.scene.fog as Fog).color.copy(room)
   }
 
   private step = (now: number) => {
     this.frame = 0
     if (this.dead || !this.seen || document.hidden) return
-    const busy = !!this.trip || this.cheer > 0 || this.sparks.length > 0 || Math.abs(this.goal - this.view) > 0.002
-    // Nothing going on: the big view idles at a low frame rate, the small one stops until it is needed.
+    const busy = !!this.trip || !!this.swap || this.ring > 0 || !!this.pull || Math.abs(this.goal - this.view) > 0.002
+    // Nothing going on: the large view drifts at a low frame rate, the small one stops until it is needed.
     if (!busy && this.last && now - this.last < 32) { this.frame = requestAnimationFrame(this.step); return }
     this.pace(this.last ? now - this.last : 0)
     const dt = Math.min(0.05, this.last ? (now - this.last) / 1000 : 0.016)
     this.last = now
     this.clock += dt
     if (this.trip) {
-      const j = this.trip, before = Math.floor(this.at + 1e-9)
-      j.t = Math.min(j.time, j.t + dt)
-      const done = j.t >= j.time
-      this.at = done ? j.to : j.from + (j.to - j.from) * (j.t / j.time)
-      const after = Math.floor(this.at + 1e-9)
-      if (after !== before || done) this.paint()
-      if (done) {
+      this.trip.t += dt
+      if (this.trip.t >= this.trip.time) {
+        const { to } = this.trip, up = Math.floor(to + 1e-9) > Math.floor(this.at + 1e-9), rank = this.landOf(to)
+        this.at = to
         this.trip = undefined
-        const up = Math.floor(j.to + 1e-9) > Math.floor(j.from + 1e-9), rank = this.landOf(j.to)
-        const promoted = rank > this.rank
-        this.dress(rank)
-        if (up) this.party(promoted)
+        this.paint()
+        if (rank > this.rank) this.swap = { t: 0, rank }
+        else { this.dress(rank); if (up) this.ring = 1 }
       }
+    } else if (this.swap) {
+      this.swap.t += dt / 1.5
+      if (this.swap.t >= 0.45) this.dress(this.swap.rank)
+      if (this.swap.t >= 1) { this.swap = undefined; this.ring = 1 }
     }
-    if (this.cheer > 0) this.cheer = Math.max(0, this.cheer - dt / 0.8)
-    this.view += (this.goal - this.view) * Math.min(1, dt * (this.pull ? 14 : 4))
+    if (this.ring > 0 && !this.swap) this.ring = Math.max(0, this.ring - dt / 1.1)
+    this.view += (this.goal - this.view) * Math.min(1, dt * (this.pull ? 14 : 3.2))
     if (Math.abs(this.goal - this.view) < 0.002) this.view = this.goal
-    this.place(dt)
+    this.place()
     this.gl.render(this.scene, this.camera)
     if (busy || (this.opts.big && !still() && this.thrift < 2)) this.frame = requestAnimationFrame(this.step)
     else this.last = 0
   }
   /** On a device that cannot keep up, give up looks before smoothness. */
   private pace(gap: number) {
-    if (!gap || this.thrift === 2) return
+    if (!gap || this.thrift >= 2) return
     this.slow = gap > 50 ? this.slow + 1 : Math.max(0, this.slow - 0.5)
     if (this.slow < 6) return
     this.slow = 0
     this.thrift++
-    this.sun.castShadow = false
+    this.key.castShadow = false
     this.resize()
   }
-  private wake = () => { if (!this.frame && !this.dead) this.frame = requestAnimationFrame(this.step) }
+  private wake = () => { if (this.set && !this.frame && !this.dead) this.frame = requestAnimationFrame(this.step) }
   private resize() {
     const w = this.host.clientWidth, h = this.host.clientHeight
     if (!w || !h) return
-    this.gl.setPixelRatio(this.thrift ? 1 : Math.min(devicePixelRatio, 2))
+    this.gl.setPixelRatio(this.thrift === 3 ? 0.6 : this.thrift ? 1 : Math.min(devicePixelRatio, 2))
     this.gl.setSize(w, h, false)
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
@@ -444,9 +407,15 @@ export class World {
     cancelAnimationFrame(this.frame)
     this.watch.disconnect(); this.sight.disconnect()
     document.removeEventListener('visibilitychange', this.wake)
-    this.scene.traverse((o) => { const m = o as Mesh; m.geometry?.dispose(); for (const x of [m.material].flat()) if (x) { (x as MeshBasicMaterial).map?.dispose(); x.dispose() } })
+    this.canvas.remove()
+    // Not while it is still being prepared.
+    void this.ready.finally(() => this.clear())
+  }
+  private clear() {
+    this.scene.environment?.dispose()
+    this.scene.traverse((o) => { const m = o as Mesh; m.geometry?.dispose(); for (const x of [m.material].flat()) if (x) x.dispose() })
+    for (const t of Object.values(this.art)) if (t instanceof Texture) t.dispose()
     this.gl.dispose()
     this.gl.forceContextLoss()
-    this.canvas.remove()
   }
 }

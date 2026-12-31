@@ -57,10 +57,10 @@ export function attempt(fen: string, move: { from: string; to: string; promotion
   return { mate, ok: mate || (r.from === want.from && r.to === want.to && r.promotion === want.promotion), step: { san: r.san, from: r.from, to: r.to, promotion: r.promotion, fen: c.fen(), check: c.isCheck() } }
 }
 
-/* The path: six lands of ten levels. Your piece is promoted on entering each one. */
+/* The path: six halls of ten levels. Your piece is promoted on entering each one. */
 export const LANDS = [
-  { piece: 'pawn', name: 'Pawn’s Meadow' }, { piece: 'knight', name: 'Knight’s Forest' }, { piece: 'bishop', name: 'Bishop’s Ruins' },
-  { piece: 'rook', name: 'Rook’s Keep' }, { piece: 'queen', name: 'Queen’s Garden' }, { piece: 'king', name: 'King’s Summit' },
+  { piece: 'pawn', name: 'Pawn’s Steps' }, { piece: 'knight', name: 'Knight’s Passage' }, { piece: 'bishop', name: 'Bishop’s Court' },
+  { piece: 'rook', name: 'Rook’s Keep' }, { piece: 'queen', name: 'Queen’s Gallery' }, { piece: 'king', name: 'King’s Throne' },
 ] as const
 export type PieceName = (typeof LANDS)[number]['piece']
 export const TOP = LANDS.length * 10

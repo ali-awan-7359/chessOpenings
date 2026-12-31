@@ -118,6 +118,8 @@ cg-board square.check { background: radial-gradient(#f22 0, #e00a 30%, transpare
 .cg-wrap coords.files coord { padding-right: 3px }
 
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, min(52vh, 44%)); gap: clamp(20px, 4vw, 64px); align-items: center }
+.welcome { max-width: calc(100% - 48px) } .welcome h1 { font-size: clamp(34px, 4.6vw, 64px); font-weight: 850; font-stretch: 70% } .welcome .lede { margin-top: 10px } main > .welcome + .play-band { margin-top: 22px }
+.hero h2 { font-size: clamp(30px, 3.8vw, 52px); line-height: 1.05; font-weight: 850; font-stretch: 70% } .hero h2 + .lede { margin-top: 12px }
 .hero h1 { font-size: clamp(36px, 5.4vw, 76px); font-weight: 850; font-stretch: 70% }
 .hero h1 + .lede { margin-top: 14px }
 .start .btn { flex: 1 1 auto }
@@ -432,15 +434,16 @@ main:has(> .focus) { padding-block: 28px }
 /* Puzzles */
 .hub-lede { margin-top: 8px } main > .climb { margin-top: 20px }
 .climb { position: relative }
-.path3d { position: relative; border-radius: 14px; overflow: hidden; background: linear-gradient(#a9dcec, #cfe6c4) }
+.path3d { position: relative; border-radius: 14px; overflow: hidden; background: #1c1f22 }
+.path3d::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 45%, rgb(0 0 0 / .5)) }
 .path3d .scene { height: clamp(150px, 30svh, 280px) } .path3d .scene canvas { display: block; width: 100%; height: 100%; opacity: 1; animation: appear .5s ease-out }
 .path3d.big .scene { height: clamp(320px, 54svh, 560px) }
-.lands { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; border-radius: 26px; background: rgb(20 18 16 / .55) }
-.lands button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 2px solid transparent; border-radius: 50%; background: none; opacity: .55; transition: opacity .15s, background .15s } .lands .done { opacity: .9 } .lands .here { opacity: 1; background: rgb(255 255 255 / .22); border-color: #ffd23f }
+.lands { position: absolute; z-index: 1; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; border-radius: 26px; background: rgb(0 0 0 / .45) }
+.lands button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 2px solid transparent; border-radius: 50%; background: none; opacity: .55; transition: opacity .15s, background .15s } .lands .done { opacity: .9 } .lands .here { opacity: 1; background: rgb(255 255 255 / .22); border-color: #d9a94e }
 @media (hover: hover) { .lands button:hover { opacity: 1; background: rgb(255 255 255 / .15) } }
 .lands .pc { width: 30px; height: 30px }
-.back-to { position: absolute; right: 14px; top: 14px }
-.climb-card { position: absolute; left: 14px; bottom: 14px; width: min(380px, calc(100% - 28px)); display: grid; gap: 12px; padding: 14px 16px; border-radius: 12px; background: var(--paper); color: var(--pencil); box-shadow: 0 8px 24px rgb(0 0 0 / .28) }
+.back-to { position: absolute; z-index: 1; right: 14px; top: 14px }
+.climb-card { position: absolute; z-index: 1; left: 14px; bottom: 14px; width: min(380px, calc(100% - 28px)); display: grid; gap: 12px; padding: 14px 16px; border-radius: 12px; background: var(--paper); color: var(--pencil); box-shadow: 0 8px 24px rgb(0 0 0 / .28) }
 .level-row { display: grid; grid-template-columns: auto 1fr auto; gap: 0 10px; align-items: baseline } .level-row b { font-size: 20px; font-stretch: 85% } .level-row > span:not(.meter) { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .level-row small { font-size: 14px; font-variant-numeric: tabular-nums } .level-row .meter { grid-column: 1 / -1; height: 8px; border-radius: 4px; margin-top: 6px } .level-row .meter i { transition: width .7s ease-out }
 .climb-card .meter { background: var(--rule) } .climb-card .meter i { background: var(--flag-dark) }
 .setup-level .meta { margin-top: 8px } .setup-level .seg { max-width: 640px }

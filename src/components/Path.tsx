@@ -12,10 +12,12 @@ export function Path({ climb, big = false }: { climb: Climb; big?: boolean }) {
   at.current = climb.at
   useEffect(() => {
     let gone = false
-    import('../lib/world').then(({ World }) => {
+    import('../lib/world').then(async ({ World, loadAssets }) => {
+      const art = await loadAssets()
       if (gone) return
-      world.current = new World(host.current!, { at: at.current, big, onAway: setAway })
-      setState('ready')
+      world.current = new World(host.current!, art, { at: at.current, big, onAway: setAway })
+      await world.current.ready
+      if (!gone) setState('ready')
     }).catch(() => { if (!gone) setState('none') })
     return () => { gone = true; world.current?.dispose(); world.current = null }
   }, [big])
@@ -34,7 +36,7 @@ export function Path({ climb, big = false }: { climb: Climb; big?: boolean }) {
 export function Level({ climb }: { climb: Climb }) {
   return (
     <div className="level-row">
-      <b>{climb.top ? 'Summit reached' : `Level ${climb.level}`}</b><span>{LANDS[climb.land].name}</span>
+      <b>{climb.top ? 'Throne reached' : `Level ${climb.level}`}</b><span>{LANDS[climb.land].name}</span>
       {!climb.top && <small>{climb.into} / {climb.need}</small>}
       <span className="meter"><i className={climb.into ? 'some' : ''} style={{ width: `${(100 * climb.into) / climb.need}%` }} /></span>
     </div>

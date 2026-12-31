@@ -33,7 +33,9 @@ Free, with no account and no ads.
 
 ### Solve puzzles
 
-- **A 3D path to climb.** Every puzzle you solve moves your piece along a floating path of 60 levels and six lands. You start as a pawn and are promoted in each new land, up to king.
+![The puzzle path in 3D: a white marble knight climbing green and white marble columns, past a brass knight and a row of black ones](docs/puzzles.png)
+
+- **A 3D path to climb.** Every puzzle you solve moves your piece up a path of 60 marble columns, through six halls each cut from its own stone. You start as a pawn and are promoted in each new hall, up to king.
 - **Puzzles at your level.** Your puzzle rating goes up and down as you solve, and the next puzzle follows it.
 - **Puzzle Rush.** 3 minutes, 5 minutes or survival. Three mistakes and it is over.
 - **Puzzle of the day**, 24 themes such as forks and back-rank mates, and puzzles from games in your own openings.
@@ -184,6 +186,7 @@ Made by [Muhammad Ali Awan](https://ali-awan.vercel.app). It is built on:
 - [chess.js](https://github.com/jhlywa/chess.js): the rules of chess (BSD-2-Clause)
 - [Lichess database](https://database.lichess.org): the puzzles, and the games behind the estimated Elo (CC0)
 - [three.js](https://threejs.org): the 3D path (MIT)
+- [Chess Set](https://polyhaven.com/a/chess_set) by Riley Queen, Poly Haven: the marble pieces on the 3D path (CC0)
 - [ChessGoals](https://chessgoals.com/rating-comparison/): how Lichess and chess.com ratings compare
 - Piece sounds: recordings by JJTaynos on Freesound, [733927](https://freesound.org/s/733927/) and [733932](https://freesound.org/s/733932/) (CC0)
 
