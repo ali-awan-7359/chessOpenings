@@ -13,7 +13,7 @@ Free, with no account and no ads.
 
 </div>
 
-![Game review on a computer: a mistake marked on the board, with accuracy scores and move grades](docs/review.png)
+![Game review on a computer: a mistake marked on the board, with accuracy, estimated Elo and move grades](docs/review.png)
 
 <p align="center">
   <img src="docs/phone-bots.png" alt="Choosing a bot on a phone, each with a portrait and a rating" width="32%">
@@ -135,7 +135,7 @@ It is a static site built with React, TypeScript and Vite. There is no backend o
 
 - **Your data** stays in your browser's storage. You can back it up and restore it from the Progress page.
 - **Stockfish** runs on your own device, in a Web Worker. Weaker bots pick from its less accurate moves, and some have a habit of their own, such as grabbing pieces.
-- **Friend games** connect the two browsers directly over WebRTC. [PeerJS](https://peerjs.com)'s free public service introduces them, and relays the moves and chat if a direct link is not possible. Both players need to keep the page open, and each player's browser can see the other's internet address.
+- **Friend games** connect the two browsers directly over WebRTC. [PeerJS](https://peerjs.com)'s free public service introduces them. If their networks do not allow a direct link, moves and chat go through a public message broker (EMQX or HiveMQ) instead, encrypted with a key made from the game link, so the broker cannot read them. Both players need to keep the page open, and each player's browser can see the other's internet address.
 - **Search engines** get a real HTML page for every opening and larger variation, written at build time.
 
 | Path | What is there |

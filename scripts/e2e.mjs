@@ -225,6 +225,7 @@ await Promise.all([
       await host.locator('.log p:not(.mine)', { hasText: 'Nice move' }).waitFor()
       const sheet = await guest.locator('.chat').boundingBox()
       assert.ok(sheet.y >= 0 && sheet.x === 0 && sheet.width === 390 && sheet.y + sheet.height < 500, JSON.stringify(sheet))
+      await guest.waitForTimeout(300) // the button's colours fade in
       for (const x of [host, guest]) assert.deepEqual(await faint(x), [])
       await guest.getByRole('button', { name: 'Close chat' }).click()
       await guest.reload()
@@ -245,6 +246,48 @@ await Promise.all([
       await third.goto(host.url())
       await third.getByText('This game is full').waitFor({ timeout: 25000 })
       await third.context().close()
+    } finally { await other.close() }
+  }),
+  scenario('two friends: no clock, move at once', desktop, async (host) => {
+    const other = await browser.newContext()
+    try {
+      const guest = await other.newPage()
+      for (const x of [host, guest]) x.setDefaultTimeout(25000)
+      await go(host, 'play')
+      await host.getByRole('button', { name: 'A friend' }).click()
+      await host.getByRole('button', { name: 'White', exact: true }).click()
+      await host.getByRole('button', { name: 'Create a game link' }).click()
+      await guest.goto(await host.locator('#invite').inputValue())
+      await says(host, 'Your move')
+      await move(host, 'e2e4'); await says(guest, 'Your move')
+      await move(guest, 'c7c5', 'black'); await says(host, 'Your move')
+    } finally { await other.close() }
+  }),
+  // Two networks that refuse a direct link, as on much mobile data: everything has to go through the relay.
+  scenario('two friends: no direct link', desktop, async (host) => {
+    const other = await browser.newContext({ viewport: { width: 390, height: 844 } })
+    try {
+      const guest = await other.newPage()
+      for (const x of [host, guest]) {
+        x.setDefaultTimeout(30000)
+        await x.addInitScript(() => { const R = RTCPeerConnection; window.RTCPeerConnection = class extends R { constructor(c) { super({ ...c, iceTransportPolicy: 'relay' }) } } })
+      }
+      await go(host, 'play')
+      await host.getByRole('button', { name: 'A friend' }).click()
+      await host.getByRole('button', { name: 'White', exact: true }).click()
+      await host.getByRole('button', { name: 'Create a game link' }).click()
+      await guest.goto(await host.locator('#invite').inputValue())
+      await says(host, 'Your move'); await says(guest, 'Your friend’s move')
+      await move(host, 'e2e4'); await says(guest, 'Your move')
+      await move(guest, 'c7c5', 'black'); await says(host, 'Your move')
+      await host.getByLabel('Message', { exact: true }).fill('Hello'); await host.keyboard.press('Enter')
+      await guest.getByRole('button', { name: 'Chat, 1 new' }).waitFor()
+      await guest.reload()
+      await says(guest, 'Your friend’s move'); await says(host, 'Your move')
+      await move(host, 'g1f3'); await says(guest, 'Your move')
+      await host.reload()
+      await says(host, 'Your friend’s move'); await says(guest, 'Your move')
+      await move(guest, 'd7d6', 'black'); await says(host, 'Your move')
     } finally { await other.close() }
   }),
   scenario('review: grades, best move, try again', desktop, async (p) => {

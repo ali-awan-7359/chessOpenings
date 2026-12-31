@@ -320,7 +320,7 @@ function Online({ code }: { code: string }) {
   const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { setNote('Copying is blocked here. Select the link and copy it yourself.') } }
 
   if (status === 'unsupported' || status === 'full')
-    return <div className="notice"><h1>{status === 'full' ? 'This game is full' : 'Not available in this browser'}</h1><p>{status === 'full' ? 'Two people are already playing here. Start your own game and send them the link.' : 'Playing a friend needs a browser with WebRTC. Try a current version of Chrome, Firefox or Safari.'}</p><div className="row"><a className="btn primary" href={link.play()}>Start a new game</a></div></div>
+    return <div className="notice"><h1>{status === 'full' ? 'This game is full' : 'Not available in this browser'}</h1><p>{status === 'full' ? 'Two people are already playing here. Start your own game and send them the link.' : 'Playing a friend needs a newer browser. Try a current version of Chrome, Firefox or Safari.'}</p><div className="row"><a className="btn primary" href={link.play()}>Start a new game</a></div></div>
   if (!shared || (host && !seat.current.guest && status !== 'connected'))
     return (
       <div className="notice">
