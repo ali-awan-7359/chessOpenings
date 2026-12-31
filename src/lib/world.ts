@@ -1,6 +1,6 @@
 import {
   ACESFilmicToneMapping, BufferAttribute, BufferGeometry, CanvasTexture, Color, DirectionalLight, Fog, Group, HemisphereLight, InstancedMesh, Material, Matrix4, Mesh,
-  MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, MirroredRepeatWrapping, PCFShadowMap, PerspectiveCamera, PMREMGenerator, RingGeometry, Scene, Shape, ShapeGeometry, Path,
+  MeshBasicMaterial, MeshLambertMaterial, MeshMatcapMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, MirroredRepeatWrapping, PCFShadowMap, PerspectiveCamera, PMREMGenerator, RingGeometry, Scene, Shape, ShapeGeometry, Path,
   SpotLight, SRGBColorSpace, Texture, TextureLoader, Vector3, WebGLRenderer,
 } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -46,6 +46,20 @@ function software() {
   const soft = !!info && /swiftshader|llvmpipe|software|basic render/i.test(String(gl!.getParameter(info.UNMASKED_RENDERER_WEBGL)))
   gl?.getExtension('WEBGL_lose_context')?.loseContext()
   return soft
+}
+
+/** A painted ball that stands in for reflections: what a polished piece shows on each of its sides. */
+function polish(kind: 'brass' | 'ebony') {
+  const c = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }), x = c.getContext('2d')!
+  const fill = (g: CanvasGradient, stops: [number, string][]) => { for (const [at, colour] of stops) g.addColorStop(at, colour); x.fillStyle = g; x.fillRect(0, 0, 128, 128) }
+  // The room from ceiling to floor, then the edge falling away, then a window up on the left and a small one on the right.
+  fill(x.createLinearGradient(30, 0, 70, 128), kind === 'brass' ? [[0, '#e9bd72'], [0.3, '#b07c2e'], [0.5, '#5a3a12'], [0.62, '#3a240b'], [0.8, '#8a5d22'], [1, '#4a2f10']] : [[0, '#4a443e'], [0.35, '#1f1b18'], [0.6, '#0e0c0b'], [0.85, '#241d17'], [1, '#0e0c0b']])
+  fill(x.createRadialGradient(64, 64, 40, 64, 64, 64), [[0, '#0000'], [1, kind === 'brass' ? '#1d1005b0' : '#6a625a50']])
+  fill(x.createRadialGradient(42, 34, 2, 42, 34, 24), kind === 'brass' ? [[0, '#fff6dcff'], [0.35, '#ffe0a0b0'], [1, '#ffd08000']] : [[0, '#fff4e4e0'], [0.3, '#c9bba860'], [1, '#c9bba800']])
+  fill(x.createRadialGradient(100, 58, 1, 100, 58, 15), [[0, kind === 'brass' ? '#ffe2a8a0' : '#d8cfc460'], [1, '#ffe2a800']])
+  const t = new CanvasTexture(c)
+  t.colorSpace = SRGBColorSpace
+  return t
 }
 
 interface Assets { pieces: Record<PieceName, BufferGeometry>; dark: Texture; light: Texture; white: Texture; black: Texture; normal: Texture; surface: Texture }
@@ -150,7 +164,7 @@ export class World {
     this.scene.add(this.key, this.key.target, this.lamp, this.lamp.target, this.fill)
 
     this.marble = this.matter({ map: art.white, normalMap: art.normal, roughnessMap: art.surface, aoMap: art.surface })
-    this.brass = this.matter({ color: '#c8973f', metalness: 1, roughness: 0.27, normalMap: art.normal, envMapIntensity: 2.6 })
+    this.brass = this.matter({ color: '#c8973f', metalness: 1, roughness: 0.27, normalMap: art.normal, envMapIntensity: 2.6 }, 'brass')
     this.build()
     this.glow = new Mesh(new RingGeometry(0.9, 0.96, 64), new MeshBasicMaterial({ color: '#ffd68a', transparent: true, opacity: 0, depthWrite: false, fog: false }))
     this.glow.rotation.x = -Math.PI / 2
@@ -180,21 +194,26 @@ export class World {
   /* Building */
 
   /** What things are made of. Without a graphics card, getting the real thing ready would freeze the page for seconds, so it is a plain material there. */
-  private matter(m: MeshStandardMaterialParameters): Material {
+  private matter(m: MeshStandardMaterialParameters, shine?: 'brass' | 'ebony'): Material {
     if (this.thrift < 3) return new MeshStandardMaterial(m)
+    if (shine) return new MeshMatcapMaterial({ matcap: polish(shine) })
     const { map, color, vertexColors, transparent, depthWrite } = m
     return new MeshLambertMaterial(Object.fromEntries(Object.entries({ map, color, vertexColors, transparent, depthWrite }).filter(([, v]) => v !== undefined)))
   }
   /** Polished stone whose veins run on from one column to the next, sinking into the dark towards its foot. */
   private stone(map: Texture) {
     const m = this.matter({ map, roughness: 0.24 })
+    const plain = this.thrift === 3
     m.onBeforeCompile = (s) => {
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vDeep;')
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vDeep;\nvarying float vUp;')
         .replace('#include <uv_vertex>', `#include <uv_vertex>
           vec3 far = (instanceMatrix * vec4(position, 1.0)).xyz;
           vMapUv = (abs(normal.y) > 0.5 ? far.xz : vec2(far.x + far.z, far.y)) * 0.21;
-          vDeep = ${(TALL / 2).toFixed(1)} - position.y;`)
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vDeep;')
+          vDeep = ${(TALL / 2).toFixed(1)} - position.y;
+          vUp = normal.y;`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vDeep;\nvarying float vUp;')
+        // Plain stone gets the light of the room on its top, and a bright line along its edge.
+        .replace('#include <opaque_fragment>', `${plain ? 'outgoingLight += vec3(1.0, 0.97, 0.92) * (0.022 * smoothstep(0.5, 1.0, vUp) + 0.09 * smoothstep(0.1, 0.5, vUp) * (1.0 - smoothstep(0.6, 0.98, vUp)));' : ''}\n#include <opaque_fragment>`)
         .replace('#include <fog_fragment>', '#include <fog_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(0.3, 5.2, vDeep));')
     }
     return m
@@ -223,7 +242,7 @@ export class World {
       mesh.castShadow = mesh.receiveShadow = true
       this.scene.add(mesh)
     }
-    const ebony = this.matter({ map: this.art.black, normalMap: this.art.normal, roughnessMap: this.art.surface, aoMap: this.art.surface, envMapIntensity: 1.6 })
+    const ebony = this.matter({ map: this.art.black, normalMap: this.art.normal, roughnessMap: this.art.surface, aoMap: this.art.surface, envMapIntensity: 1.6 }, 'ebony')
     for (const [piece, list] of crowd) {
       const mesh = new InstancedMesh(this.art.pieces[piece], ebony, list.length)
       list.forEach((m, i) => mesh.setMatrixAt(i, m))
@@ -377,6 +396,7 @@ export class World {
     this.view += (this.goal - this.view) * Math.min(1, dt * (this.pull ? 14 : 3.2))
     if (Math.abs(this.goal - this.view) < 0.002) this.view = this.goal
     this.place()
+    if (this.thrift === 3) this.sharpen(!busy)
     this.gl.render(this.scene, this.camera)
     if (busy || (this.opts.big && !still() && this.thrift < 2)) this.frame = requestAnimationFrame(this.step)
     else this.last = 0
@@ -391,11 +411,17 @@ export class World {
     this.key.castShadow = false
     this.resize()
   }
+  /** Without a graphics card: coarse while things move, and one fine picture when they stop. */
+  private sharpen(fine: boolean) {
+    const { clientWidth: w, clientHeight: h } = this.host, ratio = fine ? Math.min(2, Math.sqrt(2.2e6 / (w * h || 1))) : 0.75
+    if (this.gl.getPixelRatio() !== ratio) this.gl.setPixelRatio(ratio)
+  }
   private wake = () => { if (this.set && !this.frame && !this.dead) this.frame = requestAnimationFrame(this.step) }
   private resize() {
     const w = this.host.clientWidth, h = this.host.clientHeight
     if (!w || !h) return
-    this.gl.setPixelRatio(this.thrift === 3 ? 0.6 : this.thrift ? 1 : Math.min(devicePixelRatio, 2))
+    if (this.thrift === 3) this.sharpen(true)
+    else this.gl.setPixelRatio(this.thrift ? 1 : Math.min(devicePixelRatio, 2))
     this.gl.setSize(w, h, false)
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
@@ -413,7 +439,7 @@ export class World {
   }
   private clear() {
     this.scene.environment?.dispose()
-    this.scene.traverse((o) => { const m = o as Mesh; m.geometry?.dispose(); for (const x of [m.material].flat()) if (x) x.dispose() })
+    this.scene.traverse((o) => { const m = o as Mesh; m.geometry?.dispose(); for (const x of [m.material].flat()) if (x) { (x as MeshMatcapMaterial).matcap?.dispose(); x.dispose() } })
     for (const t of Object.values(this.art)) if (t instanceof Texture) t.dispose()
     this.gl.dispose()
     this.gl.forceContextLoss()

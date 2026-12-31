@@ -17,7 +17,7 @@ import { Puzzles } from './views/Puzzles'
 import { Progress } from './views/Progress'
 
 const NAV: [string, string, string, IconName][] = [
-  ['play', link.play(), 'Play', 'pawn'], ['', link.home, 'Openings', 'book'], ['practice', link.train('mix'), 'Practice', 'target'], ['puzzles', link.puzzles, 'Puzzles', 'puzzle'],
+  ['', link.home, 'Openings', 'book'], ['play', link.play(), 'Play', 'pawn'], ['practice', link.train('mix'), 'Practice', 'target'], ['puzzles', link.puzzles, 'Puzzles', 'puzzle'],
   ['explorer', link.explore(), 'Explorer', 'compass'], ['name-the-opening', link.quiz, 'Quiz', 'quiz'], ['progress', link.progress, 'Progress', 'bars'],
 ]
 
