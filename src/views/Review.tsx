@@ -12,6 +12,8 @@ import { sound } from '../lib/sound'
 import { Board, type Arrow } from '../components/Board'
 import { Icon } from '../components/Icon'
 import { Focus, Go, Mark, Strip, type Tool } from '../components/Focus'
+import { ExportPgn } from '../components/ExportPgn'
+import { download, known, toPgn } from '../lib/pgn'
 import { ScoreSheet } from '../components/ScoreSheet'
 import { Meter } from '../components/bits'
 
@@ -33,16 +35,22 @@ export function GameList({ games }: { games: Past[] }) {
       return <li key={g.id}><a href={link.review(moves, { me: g.me === 'both' ? undefined : g.me, white: g.white, black: g.black })}>
         <b className={result === 'Won' ? 'good' : result === 'Lost' ? 'bad' : ''}>{result}</b>
         <span>{g.me === 'both' ? 'Same device' : `against ${g.me === 'white' ? g.black : g.white}`}<small>{Math.ceil(moves.length / 2)} moves · {new Date(g.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</small></span>
-        <em>{acc ? `${acc.toFixed(1)}%` : 'Review'}</em></a></li>
+        <em>{acc ? `${acc.toFixed(1)}%` : 'Review'}</em></a>
+        <ExportPgn className="save" label="Export PGN" game={() => ({ ...g, moves })}><Icon name="save" /></ExportPgn></li>
     })}</ul>
   )
 }
+
+const RECENT = 30
+const saveAll = (games: Past[]) => download('chess-games.pgn', games.map((g) => toPgn({ ...g, moves: g.moves.split(' ') })).join('\n'))
 
 function Landing({ broken }: { broken: boolean }) {
   const [pgn, setPgn] = useState('')
   const [error, setError] = useState(broken ? 'That review link is incomplete. Paste the game here instead.' : '')
   const [games] = useState(history)
-  const rated = games.flatMap((g) => (g.level ? [g.level] : []))
+  const [all, setAll] = useState(false)
+  // Your level now, not years ago.
+  const rated = games.slice(0, RECENT).flatMap((g) => (g.level ? [g.level] : []))
   const level = rated.length > 1 ? combine(rated) : null
   const go = () => {
     const g = readPgn(pgn)
@@ -61,7 +69,8 @@ function Landing({ broken }: { broken: boolean }) {
       </form>
       <p className="meta">On chess.com, open a finished game, choose Share, then PGN. On Lichess, open the analysis board and copy the PGN at the bottom.</p>
       {level && <div className="strip level"><div><b>{level.rating}</b><span>your level over {rated.length} reviewed games</span></div><p>Most likely between {level.low} and {level.high}, on chess.com’s rapid scale. The more games you review, the closer it gets.</p></div>}
-      {games.length > 0 && <section><h2>Games you played here</h2><GameList games={games} /></section>}
+      {games.length > 0 && <section><div className="head"><h2>Games you played here</h2><button className="btn" onClick={() => saveAll(games)}><Icon name="save" />{games.length === 1 ? 'Download PGN' : `Download all ${games.length} as PGN`}</button></div>
+        <GameList games={all ? games : games.slice(0, RECENT)} />{!all && games.length > RECENT && <button className="btn" onClick={() => setAll(true)}>Show all {games.length}</button>}</section>}
     </div>
   )
 }
@@ -181,7 +190,7 @@ function Game({ moves, me, names, white, black }: { moves: string[]; me?: Side; 
 
   return (
     <Focus className="review" exit="/review" title={`${names.white} – ${names.black}`} sub={name ?? 'Game review'} tools={tools}
-      right={<button className="exit" onClick={() => setSide(side === 'white' ? 'black' : 'white')} aria-label="Flip the board" title="Flip the board (F)"><Icon name="flip" /></button>}
+      right={<><ExportPgn className="exit" label="Export PGN" game={() => known(moves, names)}><Icon name="save" /></ExportPgn><button className="exit" onClick={() => setSide(side === 'white' ? 'black' : 'white')} aria-label="Flip the board" title="Flip the board (F)"><Icon name="flip" /></button></>}
       stage={
         <div className="with-bar">
           <div className={`bar ${side}`} role="img" aria-label={cp === undefined ? 'Not judged yet' : `Evaluation ${evalText(cp)}`}><i style={{ '--share': `${share}%` } as React.CSSProperties} /><b>{cp === undefined ? '' : evalText(cp).replace('Mate in ', 'M')}</b></div>

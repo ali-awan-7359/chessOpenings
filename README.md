@@ -16,14 +16,17 @@ Free, with no account and no ads.
 ![Game review on a computer: a mistake marked on the board, with accuracy, estimated Elo and move grades](docs/review.png)
 
 <p align="center">
-  <img src="docs/phone-bots.png" alt="Choosing a bot on a phone, each with a portrait and a rating" width="32%">
-  <img src="docs/phone-game.png" alt="Playing Bruno on a phone" width="32%">
-  <img src="docs/phone-review.png" alt="Game review on a phone, with a brilliant move marked on the board" width="32%">
+  <img src="docs/phone-opening.png" alt="The Sicilian Defense on a phone, with the Dragon Variation on the board" width="24%">
+  <img src="docs/phone-bots.png" alt="Choosing a bot on a phone, each with a portrait and a rating" width="24%">
+  <img src="docs/phone-game.png" alt="Playing Bruno on a phone" width="24%">
+  <img src="docs/phone-review.png" alt="Game review on a phone, with a brilliant move marked on the board" width="24%">
 </p>
 
 ## Features
 
 ### Learn openings
+
+![The Sicilian Defense page: the Najdorf on the board with its moves, next to the famous lines, each with a small board and a note](docs/opening.png)
 
 - **3,865 named lines**, each carried on to about ten full moves. The moves come from 110,000 tournament games between strong players, checked by Stockfish.
 - **Famous lines first.** Every opening starts with the lines it is known for. The rest are one click away.
@@ -110,6 +113,8 @@ Games with a friend have a **chat**. Messages go straight from one browser to th
 ### Review your games
 
 Stockfish grades every move from Brilliant to Blunder, graphs the winning chances and gives both players an accuracy score. Close calls get a second, deeper look. Jump to a mistake and try to find the better move yourself. It works on games you play here and on any PGN you paste in.
+
+Every game you play here can be exported as PGN, one at a time or all at once. Your last 1,000 games are kept in your browser.
 
 You also get an **estimated Elo**, on chess.com's rapid scale. It was fitted to about 27,000 rated games from the Lichess database. One game is a rough guide: about two players in three are within 525 points of it. The level worked out from all your reviewed games is closer.
 

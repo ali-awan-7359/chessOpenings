@@ -5,6 +5,8 @@ import { families, popular, familyBySlug, numbered, lineAt, expand, slugify, fam
 import { bookReport, CLOCKS, end, flag, newGame, other, parseGame, pause, play, resume, takeBack, turnOf, type Game } from '../lib/game'
 import { bookReply, Engine } from '../lib/engine'
 import { BEST, botOf, BOTS, GROUPS, habitMove, LOW, remark, TOP } from '../lib/bots'
+import { ExportPgn } from '../components/ExportPgn'
+import { known } from '../lib/pgn'
 import { history, remember } from '../lib/history'
 import { addChat, merge, nextRound, receive, sideOf, type ChatLine, type Msg, type Shared } from '../lib/netgame'
 import { newCode, Room, type Status } from '../lib/room'
@@ -141,7 +143,7 @@ function Ending({ game, me, names, says, children }: { game: Game; me: Side | 'b
     <section className={`ending ${tone}`} role="status">
       <h2>{text} <small>by {o.reason}</small></h2>
       {says && <p>“{says}”</p>}
-      {game.moves.length > 1 && <a className="btn primary" href={link.review(game.moves, { me: me === 'both' ? undefined : me, ...names })}>Review this game</a>}
+      {game.moves.length > 1 && <div className="row even"><a className="btn primary" href={link.review(game.moves, { me: me === 'both' ? undefined : me, ...names })}>Review this game</a><ExportPgn game={() => known(game.moves, names, o)}>Export PGN</ExportPgn></div>}
       <div className="row even">{children}</div>
       <p className="meta">{r.name ? `${r.name}. ` : ''}{next && r.known ? `${numbered([...game.moves.slice(0, r.known), next], r.known)} left the book.${r.options.length ? ` Known moves there: ${r.options.join(', ')}.` : ''}` : ''} {slug && familyBySlug.has(slug) && <a href={link.train('f:' + slug)}>Practise this opening</a>}</p>
     </section>

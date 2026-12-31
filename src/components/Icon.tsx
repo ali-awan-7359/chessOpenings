@@ -13,7 +13,7 @@ const PATHS = {
   chat: 'M4 5h16v11H11l-5 4v-4H4zM8.500 9h7M8.500 12h4', close: 'M6 6l12 12M18 6L6 18',
   puzzle: 'M9.500 5.500a2.200 2.200 0 1 1 4.400 0V7H18v4.200h1a2.200 2.200 0 1 1 0 4.400h-1V20H5v-4.400h1.200a2.200 2.200 0 1 0 0-4.400H5V7h4.500z',
   bolt: 'M13 3L5 13.500h6L10.500 21 19 10h-6z', sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M18.700 5.300l-1.400 1.400M6.700 17.300l-1.400 1.400',
-  device: 'M7 3h10v18H7zM11 18h2',
+  device: 'M7 3h10v18H7zM11 18h2', save: 'M12 3v12M7 10.5l5 5 5-5M4 20h16',
 }
 export type IconName = keyof typeof PATHS
 export const Icon = ({ name }: { name: IconName }) => (

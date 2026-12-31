@@ -211,8 +211,35 @@ await Promise.all([
     await p.getByRole('button', { name: 'Resign' }).click()
     await p.getByRole('button', { name: 'Yes, resign' }).click()
     await p.locator('.ending', { hasText: 'You lost' }).waitFor()
+    await p.locator('.ending').getByRole('button', { name: 'Export PGN' }).click()
+    assert.match(await p.getByLabel('PGN', { exact: true }).inputValue(), /\[White "Benji"\]\n\[Black "You"\]\n\[Result "1-0"\]\n\[ECO "C\d\d"\][^]*1\. e4 e5 2\. Nf3 Nc6 3\. Bb5 .* 1-0\n$/)
+    await p.keyboard.press('Escape'); await p.locator('.pgn').waitFor({ state: 'detached' })
     await p.getByRole('link', { name: 'New game' }).click()
     await p.locator('.games', { hasText: 'against Benji' }).waitFor()
+  }),
+  scenario('export earlier games as PGN', { width: 390, height: 844 }, async (p) => {
+    const games = Array.from({ length: 34 }, (_, i) => ({ id: 'g' + i, moves: 'e4 e5 Bc4 Nc6 Qh5 Nf6 Qxf7#', me: 'white', white: 'You', black: 'Pip', outcome: { winner: 'white', reason: 'checkmate' }, date: Date.UTC(2026, 10, 20, 12) - i * 864e5 }))
+    await p.addInitScript((g) => localStorage.setItem('openings-history', JSON.stringify(g)), games)
+    await p.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    const saved = async (click) => { const [d] = await Promise.all([p.waitForEvent('download'), click()]); return [d.suggestedFilename(), readFileSync(await d.path(), 'utf8')] }
+    await go(p, 'play')
+    await p.locator('.games').getByRole('button', { name: 'Export PGN' }).first().click()
+    const [name, one] = await saved(() => p.getByRole('button', { name: 'Download' }).click())
+    assert.equal(name, 'chess-2026-11-20-you-vs-pip.pgn')
+    assert.match(one, /\[Date "2026\.11\.20"\][^]*4\. Qxf7# 1-0\n$/)
+    await p.getByRole('button', { name: 'Copy PGN' }).click(); await p.getByText('Copied').waitFor()
+    assert.equal(await p.evaluate(() => navigator.clipboard.readText()), one)
+    await p.getByRole('button', { name: 'Close' }).click()
+    await go(p, 'review')
+    assert.equal(await p.locator('.games li').count(), 30)
+    const [, all] = await saved(() => p.getByRole('button', { name: 'Download all 34' }).click())
+    assert.equal(all.match(/^\[Event /gm).length, 34)
+    await p.getByRole('button', { name: 'Show all 34' }).click()
+    assert.equal(await p.locator('.games li').count(), 34)
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
+    await p.locator('.games a').first().click()
+    await p.getByRole('button', { name: 'Export PGN' }).click()
+    assert.equal(await p.getByLabel('PGN', { exact: true }).inputValue(), one)
   }),
   scenario('same device: promotion and mate', desktop, async (p) => {
     await go(p, 'play')
@@ -471,7 +498,7 @@ await Promise.all([
       await p.getByRole('button', { name: 'Resign' }).click(); await look('resign'); await p.getByRole('button', { name: 'Yes, resign' }).click(); await look('ending')
       assert.deepEqual([...new Set(found)], [])
     })),
-  ...[[1440, 900], [1024, 700], [720, 900], [375, 667], [320, 568], [844, 390]].map(([width, height]) =>
+  ...[[1440, 900], [1280, 800], [1024, 700], [720, 900], [375, 667], [320, 568], [844, 390]].map(([width, height]) =>
     scenario(`layout fits at ${width}×${height}`, { width, height }, async (p) => {
       for (const h of ['', 'openings/ruy-lopez', 'openings/sicilian-defense/najdorf-variation', 'practice', 'explorer', 'name-the-opening', 'progress', 'openings/nope', 'practice?set=due', 'puzzles', 'puzzles/fork', 'puzzles/solve', 'puzzles/rush', 'puzzles/nope', 'play', 'review', 'review?m=e4+e5+Nf3+Nc6+Bb5+a6']) {
         await go(p, h)
@@ -485,6 +512,7 @@ await Promise.all([
         assert.ok(r.over <= 0, `${h} scrolls sideways by ${r.over}`)
         assert.ok(r.nav <= 0, `${h} menu is cut off by ${r.nav}`)
         assert.deepEqual(r.clipped, [], h)
+        assert.equal(await p.locator('.opening .seg').evaluateAll((l) => l.filter((e) => e.children[0].offsetTop !== e.children[1].offsetTop).length), 0, `${h} side switch wraps`)
         if (r.board) {
           assert.ok(Math.abs(r.board[0] - r.board[1]) < 1 && r.board[0] > 230, `${h} board ${r.board}`)
           assert.ok(r.board[2] <= height, `${h} board ends at ${r.board[2]} of ${height}`)

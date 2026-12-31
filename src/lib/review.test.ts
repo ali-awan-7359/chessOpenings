@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { play, newGame, readPgn } from './game'
+import { fileName, toPgn } from './pgn'
 import { BOTS, botOf, GROUPS, habitMove, remark } from './bots'
 import { Chess } from 'chess.js'
 import { borderline, evalText, isSacrifice, review, winChance, type Eval } from './review'
@@ -105,5 +106,26 @@ describe('bots', () => {
     expect(remark(pip, [], 0, 'black')).toBe(pip.say.start)
     expect(remark(pip, ['e4', 'e5'], 0, 'black')).toBeUndefined()
     expect(remark(pip, ['e4', 'd5', 'Nf3', 'dxe4'], 0, 'black')).toBe(pip.say.take)
+  })
+})
+
+describe('PGN export', () => {
+  const mate = ['e4', 'e5', 'Bc4', 'Nc6', 'Qh5', 'Nf6', 'Qxf7#']
+  it('writes a game that reads back the same', () => {
+    const game = { moves: mate, white: 'You', black: 'Ann "The \\ Rook"', date: new Date(2026, 11, 5, 23).getTime() }
+    const text = toPgn(game)
+    expect(text).toContain('[Date "2026.12.05"]')
+    expect(text).toContain('[Result "1-0"]')
+    expect(text).toContain('[Opening "')
+    expect(text.trim().endsWith('Qxf7# 1-0')).toBe(true)
+    expect(readPgn(text)).toMatchObject({ moves: mate, white: 'You' })
+    expect(fileName(game)).toBe('chess-2026-12-05-you-vs-ann-the-rook.pgn')
+  })
+  it('knows draws, time and unfinished games, and keeps lines short', () => {
+    expect(toPgn({ moves: ['e4'], white: 'a', black: 'b' })).toContain('1. e4 *')
+    expect(toPgn({ moves: ['e4'], white: 'a', black: 'b', outcome: { reason: 'agreement' } })).toContain('1. e4 1/2-1/2')
+    expect(toPgn({ moves: ['e4'], white: 'a', black: 'b', outcome: { winner: 'black', reason: 'time' } })).toMatch(/Termination "time forfeit"[^]*1\. e4 0-1/)
+    const long = Array.from({ length: 60 }, (_, i) => ['Nf3', 'Nf6', 'Ng1', 'Ng8'][i % 4])
+    expect(Math.max(...toPgn({ moves: long, white: 'a', black: 'b' }).split('\n').map((l) => l.length))).toBeLessThan(80)
   })
 })
