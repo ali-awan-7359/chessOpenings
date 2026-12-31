@@ -43,7 +43,7 @@ type Msg = { tone: 'good' | 'bad' | ''; text: string }
 function Drill({ task, index, total, onNext }: { task: Task; index: number; total: number; onNext: (slips: number | null) => void }) {
   const { line, side } = task
   const { settings } = useStore()
-  const steps = useMemo(() => expand(line.moves), [line])
+  const steps = useMemo(() => expand(line.full), [line])
   const first = settings.skip ? task.skipTo : 0
   const [known] = useState(() => getState().cards[cardKey(line.id, side)])
   const [phase, setPhase] = useState<'learn' | 'recall'>(known ? 'recall' : 'learn')
@@ -160,10 +160,10 @@ function Drill({ task, index, total, onNext }: { task: Task; index: number; tota
           : <><strong>{status || 'Line complete'}</strong><span>{msg.text}</span></>}
       </div></div>
       {result && <div className="row even"><Go onClick={() => onNext(slips)}>{index + 1 < total ? 'Next line' : 'Finish'}</Go>
-        <button className="btn" onClick={() => restart('recall')}>Repeat</button><a className="btn" href={link.explore(line.moves, side)}>Explore</a></div>}
-      <Strip moves={line.moves} ply={ply} hideAfter={result ? undefined : ply} />
+        <button className="btn" onClick={() => restart('recall')}>Repeat</button><a className="btn" href={link.explore(line.full, side)}>Explore</a></div>}
+      <Strip moves={line.full} ply={ply} hideAfter={result ? undefined : ply} />
       {'note' in line && <p className="note">{(line as DeepLine).note}</p>}
-      <ScoreSheet title="Score sheet" moves={line.moves} ply={ply} hideAfter={phase === 'recall' && !result ? ply : undefined} />
+      <ScoreSheet title="Score sheet" moves={line.full} ply={ply} hideAfter={phase === 'recall' && !result ? ply : undefined} />
       <label className="check"><input id="skip" type="checkbox" checked={settings.skip} onChange={(e) => setSetting({ skip: e.target.checked })} />Skip the shared first moves of an opening, from the next line on</label>
     </Focus>
   )

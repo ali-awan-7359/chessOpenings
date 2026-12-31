@@ -13,6 +13,7 @@
     "e2e": "sh scripts/e2e-all.sh",
     "seo": "node scripts/seo.mjs",
     "deep": "node scripts/check-deep.mjs",
+    "lines": "node --max-old-space-size=6000 scripts/build-lines.mjs",
     "puzzles": "node scripts/build-puzzles.mjs"
   },
   "dependencies": {

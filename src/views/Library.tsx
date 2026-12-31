@@ -116,7 +116,7 @@ export function Library() {
         {found.length === 0 && <p className="empty">Nothing matches. Try a shorter name, or clear the filters above.</p>}
         <div className="cards">{found.map((f) => <Card key={f.slug} f={f} s={s} />)}</div>
       </section>
-      <footer>{allLines.length.toLocaleString('en-GB')} named lines from the <a href="https://github.com/lichess-org/chess-openings">Lichess opening book</a>.</footer>
+      <footer>{allLines.length.toLocaleString('en-GB')} named lines from the <a href="https://github.com/lichess-org/chess-openings">Lichess opening book</a>, carried on with moves from <a href="https://database.lichess.org/#broadcasts">Lichess tournament broadcasts</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>).</footer>
     </>
   )
 }

@@ -12,12 +12,10 @@ export interface Head { title: string; description: string; path: string; index:
 const count = allLines.length.toLocaleString('en-GB')
 const lines = (n: number) => `${n} named ${n === 1 ? 'line' : 'lines'}`
 
-/** A factual opening sentence, built from the book. */
+/** One factual sentence, built from the book. The page shows the moves right above it. */
 export function summary(f: Family, v?: Variation): string {
-  const root = v?.root ?? f.root
   const n = v?.lines.length ?? f.lines.length
-  const what = v ? `The ${v.name} is a branch of the ${f.name}` : `The ${f.name} is a chess opening`
-  return `${what} that ${v ? 'arises after' : 'starts'} ${numbered(root.moves)}. The book has ${lines(n)} in it (ECO ${v?.ecos ?? f.ecos}).`
+  return `${v ? `A branch of the ${f.name}` : 'An opening'} with ${lines(n)} in the book (ECO ${v?.ecos ?? f.ecos}).`
 }
 
 const crumbs = (items: [string, string][]) => ({

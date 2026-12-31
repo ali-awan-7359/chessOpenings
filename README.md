@@ -25,9 +25,11 @@ Free, with no account and no ads.
 
 ### Learn openings
 
-- **3,865 named lines** from the Lichess opening book. Search by name, ECO code or moves.
+- **3,865 named lines**, each carried on to about ten full moves. The moves come from 110,000 tournament games between strong players, checked by Stockfish.
+- **Famous lines first.** Every opening starts with the lines it is known for. The rest are one click away.
+- **Search** by name, ECO code or moves.
 - **Practice that adapts.** Arrows show you a new line once, then you play it from memory. Lines you get right come back after 1, 3, 7, 16, 35 and 80 days. Lines you slip on come back tomorrow.
-- **Longer main lines and traps**, with explanations, for the popular openings.
+- **Explained lines and traps** for the popular openings.
 - **Explorer.** Play any moves, see the opening's name and the book replies, ask Stockfish, and save your own lines to practise.
 - **Quiz.** Name the opening from the board. You have three lives.
 
@@ -154,7 +156,8 @@ It is a static site built with React, TypeScript and Vite. There is no backend o
 | `src/views` | One file per screen |
 | `src/components` | Board, score sheet and other shared parts |
 | `src/lib` | The logic: practice, bots, engine, review, online games |
-| `src/lib/deep.ts` | The hand-written longer lines and traps |
+| `src/lib/famous.ts` | The famous lines of the popular openings |
+| `src/lib/deep.ts` | The hand-written explained lines and traps |
 | `data` | The Lichess opening tables |
 | `scripts` | Build steps and checks |
 
@@ -170,6 +173,7 @@ It is a static site built with React, TypeScript and Vite. There is no backend o
 | `npm run seo` | Check the built pages as a search engine sees them |
 | `npm run deep` | Check the hand-written lines with Stockfish |
 | `npm run data` | Rebuild the opening book from `data` |
+| `npm run lines` | Work out again how each line goes on (see the top of `scripts/build-lines.mjs`) |
 | `npm run puzzles` | Pick the puzzles again (see the top of `scripts/build-puzzles.mjs`) |
 
 Run `npm run build` before `e2e` and `seo`. If Chromium is not at `/usr/bin/chromium`, set `CHROMIUM` to its path.
@@ -181,6 +185,7 @@ To host it on another domain, change `SITE` in `src/lib/head.ts` and `origin` in
 Made by [Muhammad Ali Awan](https://ali-awan.vercel.app). It is built on:
 
 - [Lichess chess-openings](https://github.com/lichess-org/chess-openings): opening names and moves (CC0)
+- [Lichess broadcasts](https://database.lichess.org/#broadcasts): the tournament games behind the longer lines, counted and turned into `src/data/lines.json` ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/))
 - [Stockfish.js](https://github.com/nmrugg/stockfish.js): the chess engine (GPL-3.0)
 - [chessground](https://github.com/lichess-org/chessground): the board and pieces (GPL-3.0-or-later)
 - [chess.js](https://github.com/jhlywa/chess.js): the rules of chess (BSD-2-Clause)

@@ -1,10 +1,21 @@
 import { Chess } from 'chess.js'
 import raw from '../data/openings.json?raw'
+import rawMore from '../data/lines.json?raw'
+import { famous } from './famous'
 import { guides } from './guides'
 import { deep } from './deep'
 
 export type Side = 'white' | 'black'
-export interface Line { id: string; eco: string; name: string; moves: string[]; epd: string }
+export interface Line {
+  id: string; eco: string; name: string
+  /** Up to the position that has the name. */
+  moves: string[]
+  epd: string
+  /** The same line carried on to about ten full moves. This is what gets practised. */
+  full: string[]
+  /** How many games between strong players reached the named position. */
+  games: number
+}
 export interface Family {
   slug: string
   name: string
@@ -24,9 +35,13 @@ export const toEpd = (fen: string) => fen.split(' ').slice(0, 4).join(' ')
 export const slugify = (s: string) =>
   s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
-export const allLines: Line[] = (JSON.parse(raw) as [string, string, string, string][]).map(
-  ([eco, name, moves, epd]) => ({ id: moves, eco, name, moves: moves.split(' '), epd }),
-)
+/** What comes after each line, and how often it is played, from scripts/build-lines.mjs. */
+const played = JSON.parse(rawMore) as { games: number; lines: [more: string, games: number][] }
+export const GAMES = played.games
+export const allLines: Line[] = (JSON.parse(raw) as [string, string, string, string][]).map(([eco, name, id, epd], i) => {
+  const moves = id.split(' '), [more, games] = played.lines[i]
+  return { id, eco, name, moves, epd, full: more ? [...moves, ...more.split(' ')] : moves, games }
+})
 
 /** "King's Gambit Accepted: Bishop's Gambit" belongs with "King's Gambit". QGA and QGD stay apart. */
 export function familyName(name: string): string {
@@ -59,7 +74,7 @@ export const families: Family[] = (() => {
     const ecos = [...new Set(lines.map((l) => l.eco))].sort()
     return {
       slug: slugify(name), name, root, lines,
-      deep: (deep[name] ?? []).map((d) => { const moves = d.moves.split(' '); return { id: d.moves, eco: '', name: `${name}: ${d.name}`, moves, epd: toEpd(expand(moves).at(-1)!.fen), note: d.note, trap: d.trap } }),
+      deep: (deep[name] ?? []).map((d) => { const moves = d.moves.split(' '); return { id: d.moves, eco: '', name: `${name}: ${d.name}`, moves, full: moves, games: 0, epd: toEpd(expand(moves).at(-1)!.fen), note: d.note, trap: d.trap } }),
       side: guides[name]?.side ?? (root.moves.length % 2 ? 'white' : 'black'),
       ecos: ecos.length > 1 ? `${ecos[0]}–${ecos[ecos.length - 1]}` : ecos[0],
     }
@@ -87,6 +102,33 @@ for (const family of families) {
   }
 }
 
+export interface Known { line: Line; label: string; note?: string }
+/** The lines an opening is known for: chosen by hand for the popular ones, otherwise the ones strong players reach most. */
+export function knownFor(f: Family, v?: Variation, most = 6): Known[] {
+  const picks = v ? undefined : famous[f.name]
+  if (picks) return picks.map(([name, note]) => {
+    const line = f.lines.find((l) => l.name === (name ? (name.startsWith(f.name) ? name : `${f.name}: ${name}`) : f.name))
+    if (!line) throw new Error(`${f.name} has no line called ${name}`)
+    return { line, label: name ? variationName(line) : 'Main line', note }
+  })
+  const root = v?.root ?? f.root, best = new Map<string, Line>()
+  for (const l of v?.lines ?? f.lines) {
+    if (l.name === root.name || /\bMain Line$/.test(l.name)) continue
+    const key = v ? l.name : groupName(l), had = best.get(key)
+    if (!had || l.games > had.games) best.set(key, l)
+  }
+  // Some names run on into the same moves. Once is enough.
+  const runs = new Set([root.full.join(' ')]), rest: Line[] = []
+  for (const l of [...best.values()].sort((a, b) => b.games - a.games || a.moves.length - b.moves.length)) {
+    const run = l.full.join(' ')
+    if (rest.length < most - 1 && !runs.has(run)) { runs.add(run); rest.push(l) }
+  }
+  const label = (l: Line) => (v && variationName(l).slice(v.name.length).replace(/^,\s*/, '')) || variationName(l)
+  // The main line may have a name of its own further on, like the English Attack in the Najdorf.
+  const twin = [...best.values()].filter((l) => l.full.join(' ') === root.full.join(' ')).sort((a, b) => b.games - a.games)[0]
+  return [{ line: root, label: twin ? `Main line: ${label(twin)}` : 'Main line' }, ...rest.map((line) => ({ line, label: label(line) }))]
+}
+
 export const deepById = new Map(families.flatMap((f) => f.deep.map((d) => [d.id, d] as const)))
 
 const byEpd = new Map<string, Line>()
@@ -100,8 +142,8 @@ export function trainable(lines: Line[], side: Side): Line[] {
   const byName = new Map<string, Line[]>()
   for (const l of lines) byName.get(l.name)?.push(l) ?? byName.set(l.name, [l])
   const kept = lines.filter((l) => !byName.get(l.name)!.some((o) => isPrefix(l.id, o.id)))
-  const full = kept.filter((l) => userMoves(l.moves.length, side) >= 2)
-  return full.length ? full : kept.filter((l) => userMoves(l.moves.length, side) >= 1)
+  const full = kept.filter((l) => userMoves(l.full.length, side) >= 2)
+  return full.length ? full : kept.filter((l) => userMoves(l.full.length, side) >= 1)
 }
 
 export function expand(moves: string[]): Step[] {

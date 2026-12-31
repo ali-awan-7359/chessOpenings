@@ -1,15 +1,24 @@
 import { useEffect, useMemo, useState } from 'react'
-import { expand, familyBySlug, groupName, numbered, slugify, START, trainable, variationBySlug, variationName, type DeepLine, type Line, type Side } from '../lib/book'
+import { expand, familyBySlug, GAMES, groupName, knownFor, numbered, slugify, START, trainable, variationBySlug, variationName, type DeepLine, type Line, type Side } from '../lib/book'
 import { guides } from '../lib/guides'
 import { summary } from '../lib/head'
 import { cardKey, dueLabel, isDue, useStore } from '../lib/store'
 import { OPENINGS } from '../lib/puzzle'
 import { link } from '../lib/route'
 import { sound } from '../lib/sound'
-import { Board } from '../components/Board'
+import { Board, MiniBoard } from '../components/Board'
 import { Steps } from '../components/Icon'
 import { ScoreSheet } from '../components/ScoreSheet'
 import { Pips, SideToggle } from '../components/bits'
+
+/** How often strong players reach this position. */
+function share(games: number) {
+  const part = (100 * games) / GAMES
+  return part >= 1 ? `in ${Math.round(part)}% of strong tournament games` : part >= 0.1 ? `in ${part.toFixed(1)}% of strong tournament games` : 'rare in strong tournaments'
+}
+
+/** Progress on a line, once there is some. */
+const Level = ({ box }: { box?: number }) => (box === undefined ? null : <Pips box={box} />)
 
 export function Opening({ path }: { path: string }) {
   const [slug, sub] = path.split('/')
@@ -24,7 +33,10 @@ export function Opening({ path }: { path: string }) {
   const [q, setQ] = useState('')
   const [auto, setAuto] = useState(false)
   const lines = useMemo(() => (f ? trainable(v?.lines ?? f.lines, side) : []), [f, v, side])
-  const steps = useMemo(() => expand(picked?.moves ?? []), [picked])
+  /** Only what is new: the moves after the opening's own, or how the main line goes on. */
+  const moves = (l: Line) => { const base = l.id.startsWith(root!.id + ' ') ? root!.moves.length : 0; return l === root ? `${numbered(l.full.slice(0, l.moves.length + 6), l.moves.length)} …` : numbered(l.moves, base) }
+  const known = useMemo(() => (f ? knownFor(f, v) : []), [f, v])
+  const steps = useMemo(() => expand(picked?.full ?? []), [picked])
   const last = steps.length
   const step = (n: number) => { setAuto(false); setPly(Math.max(0, Math.min(last, n))) }
   useEffect(() => {
@@ -56,65 +68,78 @@ export function Opening({ path }: { path: string }) {
   const pick = (l: Line) => { setAuto(false); setPicked(l); setPly(l.moves.length)
     // In one column the board is above the list, so bring it back into view.
     const stage = document.querySelector('.stage')
-    if (stage && stage.getBoundingClientRect().bottom < 120) stage.scrollIntoView({ behavior: 'smooth' }) }
+    if (stage && stage.getBoundingClientRect().top < -60) stage.scrollIntoView({ behavior: 'smooth' }) }
   const learned = lines.filter((l) => s.cards[cardKey(l.id, side)]).length
   const due = lines.filter((l) => isDue(s.cards[cardKey(l.id, side)], now)).length
   const guide = v ? undefined : guides[f.name]
   const at = steps[ply - 1]
 
   return (
-    <div className="split">
+    <div className="split opening">
+      <header className="intro">
+        <nav className="crumbs" aria-label="Breadcrumb"><a href="/">Chess openings</a>{v && <> / <a href={link.opening(f.slug)}>{f.name}</a></>}</nav>
+        <h1>{v ? `${f.name}: ${v.name}` : f.name}</h1>
+        <p className="meta">{numbered(root!.moves)} · {share(root!.games)}</p>
+      </header>
       <div className="stage">
         <Board fen={at?.fen ?? START} side={side} last={at} check={at?.check} />
         <Steps canBack={ply > 0} canForward={ply < steps.length} onFirst={() => step(0)} onBack={() => step(ply - 1)} onForward={() => step(ply + 1)}
           auto={auto} onAuto={() => { if (!auto && ply >= steps.length) setPly(0); setAuto(!auto) }} />
         {'note' in picked && <p className="note">{(picked as DeepLine).note}</p>}
-        <ScoreSheet title={picked.name} moves={picked.moves} ply={ply} onPick={step} />
-        <div className="row even"><a className="btn" href={link.train('l:' + picked.id, side)}>Practise this line</a><a className="btn" href={link.explore(picked.moves.slice(0, ply), side)}>Explore from here</a></div>
+        <ScoreSheet title={picked.name} moves={picked.full} ply={ply} onPick={step} />
+        <div className="row even"><a className="btn" href={link.train('l:' + picked.id, side)}>Practise this line</a><a className="btn" href={link.explore(picked.full.slice(0, ply), side)}>Explore from here</a></div>
       </div>
       <div className="side">
-        <nav className="crumbs" aria-label="Breadcrumb"><a href="/">Chess openings</a>{v && <> / <a href={link.opening(f.slug)}>{f.name}</a></>}</nav>
-        <h1>{v ? `${f.name}: ${v.name}` : f.name}</h1>
-        <p className="meta">{v?.ecos ?? f.ecos} · {learned} of {lines.length} lines learned{due ? ` · ${due} due` : ''}</p>
-        <p>{summary(f, v)}</p>
-        {guide && <div className="guide"><p className="lede">{guide.idea}</p><dl><dt><i className="dot white" />White</dt><dd>{guide.white}</dd><dt><i className="dot black" />Black</dt><dd>{guide.black}</dd></dl></div>}
+        {guide ? <div className="guide"><p className="lede">{guide.idea}</p><dl><dt><i className="dot white" />White</dt><dd>{guide.white}</dd><dt><i className="dot black" />Black</dt><dd>{guide.black}</dd></dl></div> : <p>{summary(f, v)}</p>}
         <div className="row start">
           <SideToggle side={side} onChange={setSide} />
           <a className="btn primary" href={link.train('f:' + (v?.slug ?? f.slug), side)}>{learned ? 'Continue practice' : 'Start practice'}</a>
           <a className="btn" href={link.play(f.slug, side)}>Play it</a>
           {OPENINGS.has(f.slug) && <a className="btn" href={link.solve({ opening: f.slug })}>Puzzles</a>}
         </div>
+        <section className="known">
+          <h2>{known.some((k) => k.note) ? 'Famous lines' : known.length > 1 ? 'Main lines' : 'Main line'}</h2>
+          {known.map(({ line, label, note }) => (
+            <button key={line.id} className="line" aria-pressed={picked.id === line.id} onClick={() => pick(line)}>
+              <span className="thumb"><MiniBoard fen={line.epd} side={side} /></span>
+              <span className="what"><b>{label}</b><span className="moves">{note?.replace(/…(?=\w)/g, '…\u2060') ?? moves(line)}</span></span>
+              <Level box={s.cards[cardKey(line.id, side)]?.box} />
+            </button>
+          ))}
+        </section>
         {!v && f.deep.length > 0 && (
           <section className="deep">
-            <div className="head"><h2>Go deeper</h2><a href={link.train('d:' + f.slug)}>Practise these</a></div>
-            {f.deep.map((d) => (
-              <button key={d.id} className="line" aria-pressed={picked.id === d.id} onClick={() => pick(d)}>
-                <span><b>{d.name.slice(f.name.length + 2)}{d.trap && <em>Trap</em>}</b><span className="moves">{d.note}</span></span>
-                <span className="when"><Pips box={s.cards[cardKey(d.id, d.trap ?? side)]?.box ?? 0} />{Math.ceil(d.moves.length / 2)} moves</span>
+            <div className="head"><h2>Explained lines and traps</h2><a href={link.train('d:' + f.slug)}>Practise these</a></div>
+            <div className="chips">{f.deep.map((d) => (
+              <button key={d.id} className="chip" aria-pressed={picked.id === d.id} onClick={() => pick(d)}>
+                {d.trap && <em>Trap</em>}{d.name.slice(f.name.length + 2).replace(/ trap$/, d.trap ? '' : '$&')}<Level box={s.cards[cardKey(d.id, d.trap ?? side)]?.box} />
               </button>
-            ))}
+            ))}</div>
           </section>
         )}
-        {lines.length > 8 && <input id="lineq" type="search" aria-label="Filter lines" placeholder="Filter lines" value={q} onChange={(e) => setQ(e.target.value)} />}
-        {!groups.length && <p className="empty">No lines match that filter.</p>}
-        <div className="lines">
-          {groups.map(([name, ls]) => (
-            <section key={name}>
-              <h2>{!v && variationBySlug.has(`${f.slug}/${slugify(name)}`) ? <a href={link.opening(`${f.slug}/${slugify(name)}`)}>{name}</a> : name}</h2>
-              {ls.map((l) => {
-                const c = s.cards[cardKey(l.id, side)]
-                const rest = variationName(l).slice(name.length).replace(/^,\s*/, '')
-                const base = l.id.startsWith(f.root.id + ' ') ? f.root.moves.length : 0
-                return (
-                  <button key={l.id} className="line" aria-pressed={picked.id === l.id} onClick={() => pick(l)}>
-                    <span>{rest && <b>{rest}</b>}<span className="moves">{numbered(l.moves, base)}</span></span>
-                    <span className="when"><Pips box={c?.box ?? 0} />{c ? dueLabel(c.due, now) : 'new'}</span>
-                  </button>
-                )
-              })}
-            </section>
-          ))}
-        </div>
+        {lines.length > known.length && <details className="every">
+          <summary>All {lines.length} lines{learned ? ` · ${learned} learned` : ''}{due ? ` · ${due} due` : ''}</summary>
+          {lines.length > 8 && <input id="lineq" type="search" aria-label="Filter lines" placeholder="Filter lines" value={q} onChange={(e) => setQ(e.target.value)} />}
+          {!groups.length && <p className="empty">No lines match that filter.</p>}
+          <div className="lines">
+            {groups.map(([name, ls]) => (
+              <section key={name}>
+                <h3>{!v && variationBySlug.has(`${f.slug}/${slugify(name)}`) ? <a href={link.opening(`${f.slug}/${slugify(name)}`)}>{name}</a> : name}</h3>
+                {ls.map((l) => {
+                  const c = s.cards[cardKey(l.id, side)]
+                  const rest = variationName(l).slice(name.length).replace(/^,\s*/, '')
+                  const base = l.id.startsWith(f.root.id + ' ') ? f.root.moves.length : 0
+                  return (
+                    <button key={l.id} className="line" aria-pressed={picked.id === l.id} onClick={() => pick(l)}>
+                      <span>{rest && <b>{rest}</b>}<span className="moves">{numbered(l.moves, base)}</span></span>
+                      {c && <span className="when"><Pips box={c.box} />{dueLabel(c.due, now)}</span>}
+                    </button>
+                  )
+                })}
+              </section>
+            ))}
+          </div>
+        </details>}
       </div>
     </div>
   )

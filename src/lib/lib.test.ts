@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { allLines, bookMoves, destsOf, expand, families, familyBySlug, judge, lineAt, numbered, popular, searchFamilies, START, trainable, userMoves } from './book'
+import { Chess } from 'chess.js'
+import { allLines, bookMoves, destsOf, expand, families, familyBySlug, judge, knownFor, variationBySlug, lineAt, numbered, popular, searchFamilies, START, trainable, userMoves } from './book'
 import { empty, INTERVALS, parseState, review, streak, dayKey, cardKey } from './store'
 import { buildSession } from './session'
 
@@ -19,6 +20,19 @@ describe('book', () => {
       expect(lines.length, f.name).toBeGreaterThan(0)
       for (const l of lines) expect(userMoves(l.moves.length, f.side)).toBeGreaterThan(0)
     }
+  })
+  it('carries every line on far enough to practise, with legal moves', () => {
+    for (const l of allLines) {
+      expect(l.full.slice(0, l.moves.length), l.name).toEqual(l.moves)
+      const end = expand(l.full).at(-1)!
+      if (l.full.length < 20) expect(new Chess(end.fen).isGameOver(), `${l.name}: ${l.id}`).toBe(true)
+    }
+  }, 60_000)
+  it('knows the main lines of every opening', () => {
+    for (const f of families) expect(knownFor(f).length, f.name).toBeGreaterThan(0)
+    for (const v of variationBySlug.values()) { const ids = knownFor(v.family, v).map((k) => k.line.id); expect(new Set(ids).size, v.slug).toBe(ids.length) }
+    for (const f of families) { const runs = knownFor(f).map((k) => k.line.full.join(' ')); expect(new Set(runs).size, f.name).toBe(runs.length) }
+    expect(knownFor(familyBySlug.get('sicilian-defense')!)[0].label).toBe('Najdorf Variation')
   })
   it('expands to the stored position', () => {
     for (const l of allLines.filter((_, i) => i % 40 === 0)) expect(lineAt(expand(l.moves).at(-1)!.fen)?.epd).toBe(l.epd)
@@ -85,7 +99,7 @@ describe('sessions', () => {
     expect(tasks[0].line.id).toBe(lines.at(-1)!.id)
     for (const fam of families) for (const side of ['white', 'black'] as const)
       for (const t of buildSession('f:' + fam.slug, side, s, NOW))
-        expect(userMoves(t.line.moves.length, side) - userMoves(t.skipTo, side), fam.name).toBeGreaterThan(0)
+        expect(userMoves(t.line.full.length, side) - userMoves(t.skipTo, side), fam.name).toBeGreaterThan(0)
   })
   it('builds due, mixed and custom sessions', () => {
     const s = empty()

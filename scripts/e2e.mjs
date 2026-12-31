@@ -1,5 +1,7 @@
 // Drives the built app in headless Chromium. Run `npm run build` first.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { Chess } from 'chess.js'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 
@@ -49,6 +51,17 @@ const faint = (page) => page.evaluate(() => {
   }
   return [...bad]
 })
+const book = JSON.parse(readFileSync('src/data/openings.json', 'utf8')), more = JSON.parse(readFileSync('src/data/lines.json', 'utf8')).lines
+/** Plays my side of a line in practice, from move `ply` to its end. */
+async function finish(page, id, ply, side = 'white') {
+  const board = new Chess(), full = [id, more[book.findIndex((r) => r[2] === id)][0]].join(' ').split(' ').map((san) => board.move(san))
+  assert.ok(full.length >= 20, `${id} is only ${full.length} long`)
+  for (let i = ply; i < full.length; i += 2) {
+    if (i) await page.locator('.cell.now', { hasText: new RegExp(`^${full[i - 1].san.replace('+', '\\+')}$`) }).waitFor()
+    await page.locator('.coach strong', { hasText: /^(Your move|Play )/ }).waitFor()
+    await move(page, full[i].lan, side)
+  }
+}
 const says = (page, text) => page.locator('.coach', { hasText: text }).waitFor()
 const line = encodeURIComponent('l:e4 e5 Nf3 Nc6 Bc4')
 const twoPuzzles = [
@@ -61,14 +74,15 @@ await Promise.all([
   scenario('learn, then recall with a slip, then save', desktop, async (p) => {
     await go(p, `practice?set=${line}&side=white`)
     for (const [san, m] of [['e4', 'e2e4'], ['Nf3', 'g1f3'], ['Bc4', 'f1c4']]) { await says(p, 'Play ' + san); await move(p, m) }
+    await finish(p, 'e4 e5 Nf3 Nc6 Bc4', 6)
     await says(p, 'Now play it from memory')
-    assert.equal(await p.locator('.cell.blank').count(), 5)
+    assert.ok(await p.locator('.cell.blank').count() >= 20)
     await move(p, 'd2d4')
     await says(p, 'not this line')
     await says(p, 'Your move')
     await move(p, 'e2e4'); await says(p, 'e4 is right'); await says(p, 'Your move')
     await move(p, 'g1f3'); await says(p, 'Nf3 is right'); await says(p, 'Your move')
-    await move(p, 'f1c4'); await says(p, 'Finished with 1 slip'); await says(p, 'tomorrow')
+    await finish(p, 'e4 e5 Nf3 Nc6 Bc4', 4); await says(p, 'Finished with 1 slip'); await says(p, 'tomorrow')
     await p.keyboard.press('Enter')
     await p.getByText('0 of 1 clean').waitFor()
     await go(p, 'progress')
@@ -83,7 +97,7 @@ await Promise.all([
     await p.getByRole('button', { name: 'Hint' }).click()
     await p.keyboard.press('h')
     await says(p, 'Play c6')
-    await move(p, 'c7c6', 'black')
+    await finish(p, 'e4 c6', 1, 'black')
     await says(p, 'Finished with 1 slip')
   }),
   scenario('library search and opening page', desktop, async (p) => {
@@ -93,8 +107,12 @@ await Promise.all([
     await p.getByRole('heading', { name: '1 opening' }).waitFor()
     await p.locator('.card').click()
     await p.getByRole('heading', { name: 'Sicilian Defense', level: 1 }).waitFor()
+    assert.ok(!(await p.locator('#lineq').isVisible()), 'the long list should start closed')
+    await p.locator('.known .line', { hasText: 'Najdorf' }).click()
+    assert.ok(await p.locator('.cell').filter({ hasText: /\S/ }).count() >= 20, 'a famous line should run for ten moves')
+    await p.locator('.every summary').click()
     await p.fill('#lineq', 'najdorf')
-    await p.locator('.line').first().click()
+    await p.locator('.every .line').first().click()
     assert.match(await p.locator('.sheet h2').innerText(), /Najdorf/)
     await p.getByRole('link', { name: 'Start practice' }).click()
     await p.getByText('Line 1 of 10').first().waitFor()
@@ -103,7 +121,8 @@ await Promise.all([
     await go(p, '')
     await p.evaluate(() => { window.alive = true })
     await p.locator('.card', { hasText: 'Sicilian Defense' }).first().click()
-    await p.locator('.lines h2 a', { hasText: 'Najdorf Variation' }).click()
+    await p.locator('.every summary').click()
+    await p.locator('.lines h3 a', { hasText: 'Najdorf Variation' }).click()
     await p.getByRole('heading', { name: 'Sicilian Defense: Najdorf Variation', level: 1 }).waitFor()
     assert.equal(new URL(p.url()).pathname, '/openings/sicilian-defense/najdorf-variation')
     assert.match(await p.title(), /Najdorf/)
@@ -138,8 +157,9 @@ await Promise.all([
       const b = await p.locator('cg-board').boundingBox()
       const at = (sq) => [b.x + (sq.charCodeAt(0) - 96.5) * b.width / 8, b.y + (8.5 - sq[1]) * b.height / 8]
       await p.mouse.move(...at(from)); await p.mouse.down(); await p.mouse.move(...at(to), { steps: 8 }); await p.mouse.up()
-      if (san !== 'Bb5') await says(p, san + ' is right')
+      await says(p, san + ' is right')
     }
+    await finish(p, 'e4 e5 Nf3 Nc6 Bb5', 6)
     await says(p, 'Clean run'); await says(p, 'in 3 days')
     await p.getByRole('button', { name: 'Finish' }).click()
     await p.getByText('1 of 1 clean').waitFor()
@@ -156,13 +176,13 @@ await Promise.all([
     await p.getByRole('button', { name: 'Back', exact: true }).click()
     await says(p, 'Play e4')
     await p.getByRole('button', { name: 'Auto-play' }).click()
-    await says(p, 'Now play it from memory')
+    await p.locator('.coach', { hasText: 'Now play it from memory' }).waitFor({ timeout: 25000 })
     await p.keyboard.press('ArrowRight')
     await says(p, 'Counted as a slip')
     await p.getByRole('button', { name: 'Skip line' }).click()
     await p.getByText('All skipped').waitFor()
     await go(p, 'openings/ruy-lopez')
-    await p.locator('.deep .line', { hasText: 'Marshall' }).click()
+    await p.locator('.deep .chip', { hasText: 'Marshall' }).click()
     await p.locator('.note', { hasText: 'lasting pressure' }).waitFor()
     await p.getByRole('button', { name: 'To the start' }).click()
     await p.getByRole('button', { name: 'Auto-play' }).click()
