@@ -112,7 +112,7 @@ Games with a friend have a **chat**. Messages go straight from one browser to th
 
 ### Review your games
 
-Stockfish grades every move from Brilliant to Blunder, graphs the winning chances and gives both players an accuracy score, using the formula Lichess publishes. Close calls get a second, deeper look. Jump to a mistake and try to find the better move yourself. It works on games you play here and on any PGN you paste in.
+Stockfish grades every move from Brilliant to Blunder, graphs the winning chances and gives both players an accuracy score, built on the formula Lichess publishes. Missed mates count, even in a game that is already won. Close calls get a second, deeper look. Jump to a mistake and try to find the better move yourself. It works on games you play here and on any PGN you paste in.
 
 Every game you play here can be exported as PGN, one at a time or all at once. Your last 1,000 games are kept in your browser.
 

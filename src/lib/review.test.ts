@@ -3,7 +3,7 @@ import { play, newGame, readPgn } from './game'
 import { fileName, toPgn } from './pgn'
 import { BOTS, botOf, GROUPS, habitMove, remark } from './bots'
 import { Chess } from 'chess.js'
-import { accuracyOf, borderline, evalText, isSacrifice, review, runsOf, winChance, type Eval } from './review'
+import { accuracyOf, borderline, costOf, evalText, isSacrifice, review, runsOf, winChance, type Eval } from './review'
 import { combine, estimate, fromLichess, predict } from './rating'
 import { soundOf } from './sound'
 
@@ -40,6 +40,20 @@ describe('review', () => {
     // The same loss hurts more where the game was swinging than in a quiet stretch.
     const quiet = [52, 52, 52, 52, 52, 52, 52, 52, 52]
     expect(accuracyOf([0, 0, 0, 0, 20, 0, 0, 0], [52, 52, 52, 52, 52, 32, 32, 32, 32], 'white')!).toBeLessThan(accuracyOf([20, 0, 0, 0, 0, 0, 0, 0], quiet, 'white')!)
+  })
+  it('counts missed mates in a game that is already won', () => {
+    expect(costOf(99_999, 2600, 1)).toBe(15)
+    expect(costOf(99_999, 99_999, 1)).toBe(15)
+    expect(costOf(99_998, 99_999, 1)).toBe(0)
+    expect(costOf(99_998, 99_998, 1)).toBe(9)
+    expect(costOf(-2000, -99_997, 1)).toBe(15)
+    expect(costOf(99_996, 99_997, -1)).toBe(0)
+    expect(costOf(2000, 1200, 1)).toBeGreaterThan(5)
+    expect(costOf(20, -80, 1)).toBeCloseTo(winChance(20) - winChance(-80))
+    // 3... Nf6 allows mate in one, and White takes a pawn instead.
+    const r = review(['e4', 'e5', 'Bc4', 'Nc6', 'Qh5', 'Nf6', 'Qxe5+'], [ev(30, 'e2e4'), ev(30, 'e7e5'), ev(30, 'g1f3'), ev(20, 'g8f6'), ev(20, 'g1f3'), ev(0, 'g7g6'), ev(99_999, 'h5f7'), ev(1500, 'c6e5')])
+    expect(r.moves[6]).toMatchObject({ kind: 'miss', bestSan: 'Qxf7#' })
+    expect(r.moves[6].text).toContain('forced mate in 1')
   })
   it('walks a game backwards in short runs', () => {
     expect(runsOf([0, 1, 5, 6, 7])).toEqual([[7, 6, 5], [1, 0]])

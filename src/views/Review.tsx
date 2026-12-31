@@ -228,7 +228,7 @@ function Game({ moves, me, names, white, black }: { moves: string[]; me?: Side; 
         </table>
         <p className="meta">{elo?.white || elo?.black
           ? (elo.white?.known && elo.black?.known ? 'Estimated Elo starts from the ratings in the PGN and moves up or down with how well this game was played. ' : elo.white?.known || elo.black?.known ? `The ${elo.white?.known ? 'White' : 'Black'} estimate starts from a known rating. The other comes from the moves and the result, and one game is a rough guide: about two in three are within ${GIVE} points. ` : `Estimated Elo is how strong this one game looked, on chess.com’s rapid scale. One game is a rough guide: about two players in three are within ${GIVE} points of it. `)
-          : 'This game is too short to estimate an Elo. It needs eight moves from a player. '}Accuracy uses the formula Lichess publishes. chess.com keeps its own private, so scores there differ a little.</p>
+          : 'This game is too short to estimate an Elo. It needs eight moves from a player. '}Accuracy builds on the formula Lichess publishes, and also counts missed mates and slips in games that are already decided. Every site has its own formula, so scores differ a little.</p>
       </>}
       <ScoreSheet title="Score sheet" moves={moves} ply={ply} onPick={go} kinds={kinds} />
     </Focus>

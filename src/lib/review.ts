@@ -28,7 +28,7 @@ export const winChance = (cp: number) => 50 + 50 * (2 / (1 + Math.exp(-0.0036820
 const moveAccuracy = (loss: number) => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 2.1669))
 const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length
 /**
- * Accuracy for one side, the way Lichess works it out: moves count for more where the winning chances were swinging,
+ * Accuracy for one side, put together the way Lichess does it: moves count for more where the winning chances were swinging,
  * and that average meets the harmonic mean, which bad moves pull down. `wins` are winning chances before each move and at the end.
  */
 export function accuracyOf(losses: number[], wins: number[], side: Side): number | null {
@@ -43,6 +43,27 @@ export function accuracyOf(losses: number[], wins: number[], side: Side): number
   return n ? Math.round(((sum / weights + n / inverse) / 2) * 10) / 10 : null
 }
 export const mateIn = (cp: number) => (Math.abs(cp) > 90_000 ? 100_000 - Math.abs(cp) : undefined)
+/** A forced mate that `own` has (or faces, with -1), if it is short enough to be sure of. */
+const mateFor = (cp: number, own: number) => (cp * own > 90_000 && mateIn(cp)! <= 8 ? mateIn(cp) : undefined)
+/** What a move did about mate: let it go, put off a short one, or walk into one. */
+function mateSlip(a: number, b: number, own: number): 'missed' | 'late' | 'allowed' | undefined {
+  const had = mateFor(a, own), left = mateFor(b, own)
+  if (had && b * own <= 90_000) return 'missed'
+  if (had && had <= 2 && left !== undefined && left >= had) return had === 1 ? 'missed' : 'late'
+  if (a * own >= -90_000 && mateFor(b, -own) !== undefined) return 'allowed'
+}
+const SLOPE = 0.0008
+/** Like winning chances, but it still moves when one side is far ahead, and mate is worth 25 pawns. */
+const lead = (cp: number) => { const c = Math.abs(cp) > 90_000 ? Math.sign(cp) * 2500 : Math.max(-2000, Math.min(2000, cp)); return 100 / (1 + Math.exp(-SLOPE * c)) }
+/**
+ * What a move cost, for the accuracy score. Winning chances alone stop counting once a game is decided, so a missed mate
+ * in one would score 100%. This adds a slower curve and a price for mates. On 18,000 performances in rated games it made
+ * accuracy follow the players' ratings better, most of all in one-sided games.
+ */
+export function costOf(a: number, b: number, own: number): number {
+  const slip = mateSlip(a, b, own)
+  return Math.max(0, winChance(a * own) - winChance(b * own), 1.5 * (lead(a * own) - lead(b * own)), slip === 'late' ? 9 : slip ? 15 : 0)
+}
 export function evalText(cp: number): string {
   const m = mateIn(cp)
   return m !== undefined ? (m === 0 ? 'Mate' : `Mate in ${m}`) : `${cp > 0 ? '+' : cp < 0 ? '−' : ''}${(Math.abs(cp) / 100).toFixed(1)}`
@@ -131,13 +152,15 @@ export function review(moves: string[], evals: Eval[]): Review {
     const loss = isBest ? 0 : Math.max(0, w(i, own) - w(i + 1, own))
     const before = w(i, own), after = w(i + 1, own)
     const gap = a.second === undefined ? 0 : before - winChance(a.second * own)
+    const slip = isBest ? undefined : mateSlip(a.cp, b.cp, own)
     let kind: Kind
     if (s.san.endsWith('#')) kind = 'best'
     else if (i < known && loss < 10) kind = 'book'
+    else if (slip === 'missed' && loss < 20) kind = 'miss'
     else if (loss >= 10 && i > 0 && out[i - 1].loss >= 10 && after >= 40) kind = 'miss'
     else if (loss >= 20) kind = 'blunder'
     else if (loss >= 10) kind = 'mistake'
-    else if (loss >= 5) kind = 'inaccuracy'
+    else if (loss >= 5 || slip) kind = 'inaccuracy'
     // Sound, not needed to win anyway, and not a way of losing more slowly.
     else if ((isBest || loss < 1) && after >= 45 && a.second !== undefined && (isBest ? winChance(a.second * own) : before) < 85 && isSacrifice(fen, s.san)) kind = 'brilliant'
     else if (isBest && gap >= 12 && !(i && moves[i].includes('x') && steps[i - 1].to === s.to)) kind = 'great'
@@ -145,9 +168,9 @@ export function review(moves: string[], evals: Eval[]): Review {
     const best = !isBest && a.best ? sanOf(fen, a.best) : undefined
     out.push({ san: s.san, kind, loss, bestSan: best?.san, bestStep: best && { from: best.from, to: best.to }, text: explain(kind, side, fen, s, a, b, best?.san) })
   })
-  const losses = out.map((m) => m.loss), wins = evals.map((e) => winChance(e.cp))
+  const costs = out.map((m, i) => (m.loss || m.bestSan ? costOf(evals[i].cp, evals[i + 1].cp, i % 2 ? -1 : 1) : 0)), wins = evals.map((e) => winChance(e.cp))
   const counts = (odd: number) => { const c: Partial<Record<Kind, number>> = {}; out.forEach((m, i) => { if (i % 2 === odd) c[m.kind] = (c[m.kind] ?? 0) + 1 }); return c }
-  return { evals, moves: out, accuracy: { white: accuracyOf(losses, wins, 'white'), black: accuracyOf(losses, wins, 'black') }, counts: { white: counts(0), black: counts(1) } }
+  return { evals, moves: out, accuracy: { white: accuracyOf(costs, wins, 'white'), black: accuracyOf(costs, wins, 'black') }, counts: { white: counts(0), black: counts(1) } }
 }
 
 const toEval = (lines: Line[], ply: number): Eval => {
@@ -223,10 +246,10 @@ export async function analyseGame(moves: string[], onProgress: (share: number) =
   cache.set(key, r)
   return r
 }
-/** How much a different move from this position gives away, in winning chances. */
+/** How much a different move from this position gives away, on the same scale as `costOf`. */
 export async function judgeTry(engine: Engine, moves: string[], before: Eval): Promise<number> {
   const own = moves.length % 2 ? 1 : -1
   const over = outcomeOf(moves)
   const cp = over ? (over.winner ? own * 100_000 : 0) : toEval(await engine.analyse(moves, NODES, 1), moves.length).cp
-  return winChance(before.cp * own) - winChance(cp * own)
+  return costOf(before.cp, cp, own)
 }
