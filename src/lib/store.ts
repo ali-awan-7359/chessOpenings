@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Side } from './book'
+import { emptyPuzzles, parsePuzzles, type PuzzleState } from './puzzle'
 
 export interface Card { box: number; due: number; reps: number; slips: number; last: number }
 export interface CustomLine { name: string; moves: string; side: Side }
@@ -10,6 +11,7 @@ export interface State {
   days: Record<string, number>
   best: { openings: number; variations: number }
   settings: Settings
+  puzzles: PuzzleState
 }
 
 const KEY = 'openings-trainer'
@@ -21,6 +23,7 @@ export const MASTERED = 5
 export const empty = (): State => ({
   cards: {}, custom: [], days: {}, best: { openings: 0, variations: 0 },
   settings: { theme: 'charcoal', board: 'vinyl', sound: true, skip: false },
+  puzzles: emptyPuzzles(),
 })
 
 export const cardKey = (id: string, side: Side) => `${side}:${id}`
@@ -30,7 +33,7 @@ export const dayKey = (t: number) => {
 }
 const startOfDay = (t: number) => new Date(t).setHours(0, 0, 0, 0)
 /** Calendar-day arithmetic, so clock changes do not shift a date. */
-const addDays = (t: number, n: number) => { const d = new Date(startOfDay(t)); d.setDate(d.getDate() + n); return d.getTime() }
+export const addDays = (t: number, n: number) => { const d = new Date(startOfDay(t)); d.setDate(d.getDate() + n); return d.getTime() }
 
 export const isDue = (c: Card | undefined, now: number) => !!c && c.due <= now
 
@@ -80,6 +83,7 @@ export function parseState(text: string): State | null {
     if (typeof s.sound === 'boolean') base.settings.sound = s.sound
     if (typeof s.skip === 'boolean') base.settings.skip = s.skip
   }
+  base.puzzles = parsePuzzles(data.puzzles)
   return base
 }
 

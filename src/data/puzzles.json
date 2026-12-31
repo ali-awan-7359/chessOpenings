@@ -1,0 +1,30 @@
+{
+  "low": 400,
+  "high": 2800,
+  "themes": {
+    "mateIn1": ["mate-in-1", "Mate in 1", "One move ends the game. Look at every check first."],
+    "mateIn2": ["mate-in-2", "Mate in 2", "Force mate in two moves. The first move is often a check, a capture or a quiet move that leaves no way out."],
+    "mateIn3": ["mate-in-3", "Mate in 3", "Force mate in three. Work out the replies your opponent is forced into, one by one."],
+    "fork": ["fork", "Fork", "One piece attacks two things at once, and only one of them can be saved. Knights are the best at it."],
+    "pin": ["pin", "Pin", "A piece cannot move, or should not, because something more valuable stands behind it. Attack it again."],
+    "skewer": ["skewer", "Skewer", "Attack a valuable piece so that it has to move, then take what was hiding behind it."],
+    "discoveredAttack": ["discovered-attack", "Discovered attack", "Move one piece out of the way and the one behind it attacks. The piece that moved can make a threat of its own."],
+    "doubleCheck": ["double-check", "Double check", "Two pieces give check at the same time, so the king has to move. Nothing can be blocked or taken in reply."],
+    "hangingPiece": ["hanging-piece", "Hanging piece", "Something is undefended, or not defended enough. Spot it and take it."],
+    "trappedPiece": ["trapped-piece", "Trapped piece", "A piece has no safe square left. Attack it and it is yours."],
+    "sacrifice": ["sacrifice", "Sacrifice", "Give something up now to win more, or to give mate, a few moves later."],
+    "deflection": ["deflection", "Deflection", "Drag a defender away from the square or the piece it is guarding."],
+    "attraction": ["attraction", "Attraction", "Lure a piece, usually the king, on to a square where it can be hit."],
+    "capturingDefender": ["remove-the-defender", "Remove the defender", "Take the piece that is holding everything together, then collect what it was guarding."],
+    "backRankMate": ["back-rank-mate", "Back-rank mate", "A king shut in behind its own pawns has no way out when a rook or queen lands on the last rank."],
+    "smotheredMate": ["smothered-mate", "Smothered mate", "A knight gives mate to a king boxed in by its own pieces."],
+    "promotion": ["promotion", "Promotion", "Push a pawn all the way and turn it into something bigger. It is not always a queen."],
+    "quietMove": ["quiet-move", "Quiet move", "No check, no capture, just a move that leaves your opponent without a good answer. These are hard to see."],
+    "defensiveMove": ["defence", "Defence", "You are the one in trouble. Find the only move that holds."],
+    "intermezzo": ["in-between-move", "In-between move", "Do not take back at once. Play something stronger first, then take."],
+    "exposedKing": ["exposed-king", "Exposed king", "The enemy king has little shelter. Keep it running."],
+    "zugzwang": ["zugzwang", "Zugzwang", "Your opponent would be fine if they could pass. They cannot, and every move makes things worse."],
+    "pawnEndgame": ["pawn-endgames", "Pawn endgames", "Only kings and pawns are left, and one step decides the game. Count carefully."],
+    "rookEndgame": ["rook-endgames", "Rook endgames", "The most common endgame there is. Active rooks and passed pawns win them."]
+  }
+}

@@ -9,7 +9,7 @@ Free, with no account and no ads.
 
 **[Play it at chessopens.vercel.app](https://chessopens.vercel.app)**
 
-[Openings](https://chessopens.vercel.app) · [Play](https://chessopens.vercel.app/play) · [Game review](https://chessopens.vercel.app/review) · [Quiz](https://chessopens.vercel.app/name-the-opening)
+[Openings](https://chessopens.vercel.app) · [Puzzles](https://chessopens.vercel.app/puzzles) · [Play](https://chessopens.vercel.app/play) · [Game review](https://chessopens.vercel.app/review) · [Quiz](https://chessopens.vercel.app/name-the-opening)
 
 </div>
 
@@ -30,6 +30,14 @@ Free, with no account and no ads.
 - **Longer main lines and traps**, with explanations, for the popular openings.
 - **Explorer.** Play any moves, see the opening's name and the book replies, ask Stockfish, and save your own lines to practise.
 - **Quiz.** Name the opening from the board. You have three lives.
+
+### Solve puzzles
+
+- **A 3D path to climb.** Every puzzle you solve moves your piece along a floating path of 60 levels and six lands. You start as a pawn and are promoted in each new land, up to king.
+- **Puzzles at your level.** Your puzzle rating goes up and down as you solve, and the next puzzle follows it.
+- **Puzzle Rush.** 3 minutes, 5 minutes or survival. Three mistakes and it is over.
+- **Puzzle of the day**, 24 themes such as forks and back-rank mates, and puzzles from games in your own openings.
+- **Try again.** Puzzles you miss are kept until you solve them.
 
 ### Play
 
@@ -112,8 +120,8 @@ Five looks for the whole site: Charcoal (the default), Club green, Midnight, Ros
 | `←` `→` | Any board with moves | Step back and forward |
 | `↑` `↓` | Explorer, review | Go to the start or end |
 | `F` | Games, explorer, review | Flip the board |
-| `H` | Practice | Hint |
-| `Enter` | Practice, quiz | Next |
+| `H` | Practice, puzzles | Hint |
+| `Enter` | Practice, puzzles, quiz | Next |
 | `1` to `4` | Quiz | Pick an answer |
 
 ## Run it yourself
@@ -135,6 +143,7 @@ It is a static site built with React, TypeScript and Vite. There is no backend o
 
 - **Your data** stays in your browser's storage. You can back it up and restore it from the Progress page.
 - **Stockfish** runs on your own device, in a Web Worker. Weaker bots pick from its less accurate moves, and some have a habit of their own, such as grabbing pieces.
+- **Puzzles** are plain files in `public/puzzles`, one for each hundred rating points, loaded as you need them. The 3D path is drawn with three.js. It loads after the page and simplifies itself on slow devices.
 - **Friend games** connect the two browsers directly over WebRTC. [PeerJS](https://peerjs.com)'s free public service introduces them. If their networks do not allow a direct link, moves and chat go through a public message broker (EMQX or HiveMQ) instead, encrypted with a key made from the game link, so the broker cannot read them. Both players need to keep the page open, and each player's browser can see the other's internet address.
 - **Search engines** get a real HTML page for every opening and larger variation, written at build time.
 
@@ -159,6 +168,7 @@ It is a static site built with React, TypeScript and Vite. There is no backend o
 | `npm run seo` | Check the built pages as a search engine sees them |
 | `npm run deep` | Check the hand-written lines with Stockfish |
 | `npm run data` | Rebuild the opening book from `data` |
+| `npm run puzzles` | Pick the puzzles again (see the top of `scripts/build-puzzles.mjs`) |
 
 Run `npm run build` before `e2e` and `seo`. If Chromium is not at `/usr/bin/chromium`, set `CHROMIUM` to its path.
 
@@ -172,7 +182,8 @@ Made by [Muhammad Ali Awan](https://ali-awan.vercel.app). It is built on:
 - [Stockfish.js](https://github.com/nmrugg/stockfish.js): the chess engine (GPL-3.0)
 - [chessground](https://github.com/lichess-org/chessground): the board and pieces (GPL-3.0-or-later)
 - [chess.js](https://github.com/jhlywa/chess.js): the rules of chess (BSD-2-Clause)
-- [Lichess database](https://database.lichess.org): games behind the estimated Elo (CC0)
+- [Lichess database](https://database.lichess.org): the puzzles, and the games behind the estimated Elo (CC0)
+- [three.js](https://threejs.org): the 3D path (MIT)
 - [ChessGoals](https://chessgoals.com/rating-comparison/): how Lichess and chess.com ratings compare
 - Piece sounds: recordings by JJTaynos on Freesound, [733927](https://freesound.org/s/733927/) and [733932](https://freesound.org/s/733932/) (CC0)
 

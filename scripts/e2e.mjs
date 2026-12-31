@@ -11,14 +11,15 @@ const failures = []
 const only = process.argv[2] && new RegExp(process.argv[2])
 async function scenario(name, size, fn) {
   if (only && !only.test(name)) return
-  const ctx = await browser.newContext({ viewport: size })
+  const ctx = await browser.newContext({ viewport: size, reducedMotion: /readable|layout/.test(name) ? 'reduce' : 'no-preference' })
   const page = await ctx.newPage()
   page.setDefaultTimeout(8000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && errors.push(m.text()))
+  // Without a graphics card, Chromium remarks on its own software drawing.
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall due to ReadPixels|software WebGL/.test(m.text()) && errors.push(m.text()))
   try { await fn(page); assert.deepEqual(errors, []); console.log('ok   ' + name) }
-  catch (e) { failures.push(name); console.log(`FAIL ${name}\n${e.message}\n${errors.join('\n')}`) }
+  catch (e) { failures.push(name); console.log(`FAIL ${name}\n${e.stack}\n${await page.locator('main').innerText({ timeout: 1000 }).then((t) => t.slice(0, 400), () => '')}\n${errors.join('\n')}`) }
   await ctx.close()
 }
 const go = async (page, path) => { await page.goto(base + path); await page.locator('html[data-ready]').waitFor() }
@@ -50,6 +51,10 @@ const faint = (page) => page.evaluate(() => {
 })
 const says = (page, text) => page.locator('.coach', { hasText: text }).waitFor()
 const line = encodeURIComponent('l:e4 e5 Nf3 Nc6 Bc4')
+const twoPuzzles = [
+  ['t1', '6k1/5ppp/8/8/8/8/r4PPP/1R4K1 b - - 0 1', 'a2a7 b1b8', 1400, [0]],
+  ['t2', 'r1bqkbnr/ppp2ppp/2np4/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq - 0 1', 'c8g4 f3f7', 1420, [0]],
+]
 const desktop = { width: 1440, height: 900 }
 
 await Promise.all([
@@ -332,6 +337,69 @@ await Promise.all([
     assert.equal(await p.locator('.strip-moves button').nth(2).innerText(), 'Nf3')
     const b = await box(); assert.equal(b.top, a.top); assert.equal(b.w, a.w)
   }),
+  // Known puzzles stand in for the files, so the test knows the answers.
+  scenario('puzzles: miss, solve, level up, promotion', desktop, async (p) => {
+    p.setDefaultTimeout(15000)
+    await p.route('**/puzzles/*.json', (r) => r.fulfill({ json: twoPuzzles }))
+    await go(p, 'puzzles')
+    await p.locator('.path3d[data-state=ready] canvas').waitFor()
+    await p.getByRole('button', { name: 'Club player' }).click()
+    await p.getByRole('link', { name: 'Start climbing' }).click()
+    const solve = async () => { // whichever of the two came up
+      await says(p, 'Your turn')
+      const long = await p.locator('cg-board piece').count() > 12
+      return long
+    }
+    const right = async (long) => { if (!long) return move(p, 'b1b8'); await move(p, 'f3f7') }
+    let long = await solve()
+    await move(p, long ? 'e1d1' : 'g1f1'); await says(p, 'is not it')
+    await right(long); await says(p, 'Missed')
+    await p.locator('.gain', { hasText: 'rating' }).waitFor()
+    assert.match(await p.locator('.focus-top .meta').innerText(), /Rating 14\d\d/)
+    await p.getByRole('button', { name: 'Next puzzle' }).click()
+    long = await solve(); await right(long); await says(p, 'First try')
+    await p.locator('.gain', { hasText: 'points' }).waitFor()
+    await p.waitForFunction(() => Number(document.querySelector('.scene').dataset.at) > 0.2)
+    const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('openings-trainer')).puzzles)
+    assert.ok(saved.tried === 2 && saved.solved === 1 && saved.missed.length === 1 && saved.points >= 10, JSON.stringify(saved))
+    // One puzzle short of the second land: solving it turns the pawn into a knight.
+    await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('openings-trainer')); s.puzzles.points = 724; localStorage.setItem('openings-trainer', JSON.stringify(s)) })
+    await go(p, 'puzzles/solve')
+    await p.locator('.path3d[data-state=ready] canvas').waitFor()
+    await right(await solve())
+    await p.locator('.gain strong', { hasText: 'You are a knight now' }).waitFor()
+    await p.waitForFunction(() => Number(document.querySelector('.scene').dataset.at) >= 10)
+    assert.deepEqual(await faint(p), [])
+    await p.evaluate((row) => { const s = JSON.parse(localStorage.getItem('openings-trainer')); s.puzzles.missed = [row]; localStorage.setItem('openings-trainer', JSON.stringify(s)) }, twoPuzzles[0])
+    await go(p, 'puzzles/solve?set=missed'); await right(await solve()); await says(p, 'Solved')
+    await p.getByRole('button', { name: 'Next puzzle' }).click(); await p.getByText('Nothing left to try again').waitFor()
+  }),
+  scenario('puzzles: hint, solution, daily and a theme', { width: 390, height: 844 }, async (p) => {
+    p.setDefaultTimeout(15000)
+    await go(p, 'puzzles/mate-in-2')
+    await says(p, /Your turn/)
+    await p.getByRole('button', { name: 'Hint' }).click(); await says(p, 'Move this piece')
+    await p.getByRole('button', { name: 'Show move' }).click(); await says(p, 'Play ')
+    await p.getByRole('button', { name: 'Solution' }).click(); await says(p, 'Missed')
+    await p.locator('.tags a', { hasText: 'Mate in 2' }).waitFor()
+    await p.keyboard.press('ArrowLeft'); assert.ok(await p.getByRole('button', { name: 'Forward' }).isEnabled())
+    await go(p, 'puzzles/daily'); await says(p, /Your turn/)
+    await go(p, 'puzzles/solve?opening=sicilian-defense'); await says(p, /Your turn/)
+    await p.getByRole('heading', { name: 'Sicilian Defense' }).waitFor()
+  }),
+  scenario('puzzle rush: score, three strikes, best saved', desktop, async (p) => {
+    p.setDefaultTimeout(15000)
+    await p.route('**/puzzles/*.json', (r) => r.fulfill({ json: twoPuzzles.slice(0, 1) }))
+    await go(p, 'puzzles/rush')
+    await p.getByRole('button', { name: '3 minutes' }).click()
+    await p.locator('.rush-bar time', { hasText: '2:5' }).waitFor()
+    // The same puzzle every time here, so wait for the board to be reset.
+    for (const [m, n] of [['b1b8', 1], ['g1f1', 2], ['g1f1', 3], ['g1f1', 4]]) { await says(p, 'Your turn'); await move(p, m); if (n < 4) { await p.locator('.marks li').nth(n - 1).waitFor(); await p.locator('.coach', { hasText: 'Your turn' }).waitFor({ state: 'detached' }) } }
+    await p.getByRole('heading', { name: '1 solved' }).waitFor()
+    await p.getByText('A new best for 3 minutes!').waitFor()
+    await p.locator('.marks button').nth(1).click(); await p.getByRole('heading', { name: 'Look again' }).waitFor()
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('openings-trainer')).puzzles.rush.three), 1)
+  }),
   scenario('quiz runs to the end', desktop, async (p) => {
     await go(p, 'name-the-opening')
     for (let i = 0; i < 40; i++) {
@@ -370,9 +438,12 @@ await Promise.all([
   ...['green', 'charcoal', 'midnight', 'rosewood', 'daylight'].map((theme) =>
     scenario(`themes: ${theme} is readable`, { width: 1200, height: 800 }, async (p) => {
       await p.addInitScript((t) => localStorage.setItem('openings-trainer', JSON.stringify({ cards: {}, settings: { theme: t } })), theme)
+      p.setDefaultTimeout(15000)
       const found = []
       const look = async (where) => { await p.waitForTimeout(350); found.push(...(await faint(p)).map((x) => `${where}: ${x}`)) }
       for (const h of ['', 'openings/ruy-lopez', 'practice', 'explorer?m=e4+e5+Nf3', 'progress', 'play', 'review']) { await go(p, h); await look(h) }
+      await go(p, 'puzzles'); await p.locator('.path3d[data-state=ready]').waitFor(); await look('puzzles')
+      await go(p, 'puzzles/solve'); await says(p, 'Your turn'); await p.getByRole('button', { name: 'Solution' }).click(); await says(p, 'Missed'); await look('puzzle')
       await go(p, 'name-the-opening'); await p.keyboard.press('1'); await look('quiz')
       await go(p, 'review?m=e4+e5+Nf3+f6+Nxe5+fxe5+Qh5%2B&me=black'); await p.locator('.tally').waitFor({ timeout: 40000 }); await look('review')
       await go(p, 'play'); await p.getByRole('button', { name: 'Bruno', exact: true }).click(); await p.getByRole('button', { name: '10 min' }).click(); await p.getByRole('button', { name: 'White', exact: true }).click(); await p.getByRole('button', { name: 'Play Bruno' }).click(); await p.locator('.focus').waitFor()
@@ -382,7 +453,7 @@ await Promise.all([
     })),
   ...[[1440, 900], [1024, 700], [720, 900], [375, 667], [320, 568], [844, 390]].map(([width, height]) =>
     scenario(`layout fits at ${width}×${height}`, { width, height }, async (p) => {
-      for (const h of ['', 'openings/ruy-lopez', 'openings/sicilian-defense/najdorf-variation', 'practice', 'explorer', 'name-the-opening', 'progress', 'openings/nope', 'practice?set=due', 'play', 'review', 'review?m=e4+e5+Nf3+Nc6+Bb5+a6']) {
+      for (const h of ['', 'openings/ruy-lopez', 'openings/sicilian-defense/najdorf-variation', 'practice', 'explorer', 'name-the-opening', 'progress', 'openings/nope', 'practice?set=due', 'puzzles', 'puzzles/fork', 'puzzles/solve', 'puzzles/rush', 'puzzles/nope', 'play', 'review', 'review?m=e4+e5+Nf3+Nc6+Bb5+a6']) {
         await go(p, h)
         await p.locator('main > *').first().waitFor()
         await p.waitForTimeout(150)
@@ -397,7 +468,7 @@ await Promise.all([
         if (r.board) {
           assert.ok(Math.abs(r.board[0] - r.board[1]) < 1 && r.board[0] > 230, `${h} board ${r.board}`)
           assert.ok(r.board[2] <= height, `${h} board ends at ${r.board[2]} of ${height}`)
-          assert.ok(r.pieces > 10, h)
+          assert.ok(r.pieces > (h.startsWith('puzzles') ? 2 : 10), h)
           assert.ok(Math.abs(r.inner - r.board[0]) < 0.5, `${h} squares ${r.inner} do not fill the frame ${r.board[0]}`)
         }
       }

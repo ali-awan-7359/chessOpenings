@@ -3,6 +3,7 @@ import { expand, familyBySlug, groupName, numbered, slugify, START, trainable, v
 import { guides } from '../lib/guides'
 import { summary } from '../lib/head'
 import { cardKey, dueLabel, isDue, useStore } from '../lib/store'
+import { OPENINGS } from '../lib/puzzle'
 import { link } from '../lib/route'
 import { sound } from '../lib/sound'
 import { Board } from '../components/Board'
@@ -81,6 +82,7 @@ export function Opening({ path }: { path: string }) {
           <SideToggle side={side} onChange={setSide} />
           <a className="btn primary" href={link.train('f:' + (v?.slug ?? f.slug), side)}>{learned ? 'Continue practice' : 'Start practice'}</a>
           <a className="btn" href={link.play(f.slug, side)}>Play it</a>
+          {OPENINGS.has(f.slug) && <a className="btn" href={link.solve({ opening: f.slug })}>Puzzles</a>}
         </div>
         {!v && f.deep.length > 0 && (
           <section className="deep">

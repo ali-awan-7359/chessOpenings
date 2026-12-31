@@ -13,10 +13,11 @@ import { Opening } from './views/Opening'
 import { Train } from './views/Train'
 import { Explore } from './views/Explore'
 import { Quiz } from './views/Quiz'
+import { Puzzles } from './views/Puzzles'
 import { Progress } from './views/Progress'
 
 const NAV: [string, string, string, IconName][] = [
-  ['', link.home, 'Openings', 'book'], ['practice', link.train('mix'), 'Practice', 'target'], ['play', link.play(), 'Play', 'pawn'],
+  ['', link.home, 'Openings', 'book'], ['practice', link.train('mix'), 'Practice', 'target'], ['puzzles', link.puzzles, 'Puzzles', 'puzzle'], ['play', link.play(), 'Play', 'pawn'],
   ['explorer', link.explore(), 'Explorer', 'compass'], ['name-the-opening', link.quiz, 'Quiz', 'quiz'], ['progress', link.progress, 'Progress', 'bars'],
 ]
 
@@ -41,7 +42,7 @@ export function App() {
     <div className="app" data-board={settings.board}>
       <nav aria-label="Main">
         <a className="logo" href="/" aria-label="Chess Openings Trainer home"><i /></a>
-        {NAV.map(([p, href, name, icon]) => <a key={p} href={href} aria-current={page === p ? 'page' : undefined}><Icon name={icon} /><span>{name}</span></a>)}
+        {NAV.map(([p, href, name, icon]) => <a key={p} className={p === 'name-the-opening' ? 'extra' : undefined} href={href} aria-current={page === p ? 'page' : undefined}><Icon name={icon} /><span>{name}</span></a>)}
         <ThemeButton className="theme-btn" />
         <p className="by"><Credit /></p>
       </nav>
@@ -50,6 +51,7 @@ export function App() {
           : r.page === 'openings' ? <Opening path={r.arg} />
           : r.page === 'practice' ? <Train scope={r.query.get('set') ?? 'mix'} side={side} />
           : r.page === 'play' ? <Play code={/^[a-z0-9]{10}$/.test(r.query.get('game') ?? '') ? r.query.get('game')! : undefined} computer={r.query.has('vs')} opening={r.query.get('opening') ?? undefined} side={side} />
+          : r.page === 'puzzles' ? <Puzzles path={r.arg} query={r.query} />
           : r.page === 'review' ? <ReviewPage query={r.query} />
           : r.page === 'explorer' ? <Explore initial={r.query.get('m') ?? ''} initialSide={side ?? 'white'} />
           : r.page === 'name-the-opening' ? <Quiz />

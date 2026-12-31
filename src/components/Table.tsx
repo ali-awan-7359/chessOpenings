@@ -4,11 +4,9 @@ import { destsOf, expand, START, type Side } from '../lib/book'
 import { material, other, timeLeft, turnOf, type Game } from '../lib/game'
 import { Board, type Arrow } from './Board'
 import { Icon } from './Icon'
+import { Piece, Promo, promotes } from './Piece'
 import { Focus, Strip, type Tool } from './Focus'
 import { ScoreSheet } from './ScoreSheet'
-
-const ROLE: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' }
-const Piece = ({ p, side }: { p: string; side: Side }) => <span className="cg-wrap pc" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `<piece class="${side} ${ROLE[p]}"></piece>` }} />
 
 const clockText = (ms: number) => {
   const s = Math.max(0, ms) / 1000
@@ -69,7 +67,7 @@ export function Table({ game, me, names, locked, arrows, onMove, onFlag, title, 
     onMove(m.san)
   }
   const tryMove = (from: string, to: string) => {
-    if (new Chess(fen).moves({ verbose: true }).some((m) => m.from === from && m.to === to && m.promotion)) setPromo({ from, to })
+    if (promotes(fen, from, to)) setPromo({ from, to })
     else send(from, to)
   }
   const go = (n: number) => { const p = Math.max(0, Math.min(total, n)); setViewed(p === total ? undefined : p) }
@@ -106,10 +104,7 @@ export function Table({ game, me, names, locked, arrows, onMove, onFlag, title, 
           <Board fen={fen} side={bottom} last={at} check={at?.check} dests={promo ? undefined : dests} arrows={live ? arrows : undefined} rev={rev} onMove={tryMove}
             premove={me !== 'both' && !game.outcome && !locked && live && me !== turn ? me : undefined} />
           {promo && (
-            <div className="promo" role="dialog" aria-label="Choose a piece">
-              {['q', 'r', 'b', 'n'].map((p) => <button key={p} autoFocus={p === 'q'} aria-label={ROLE[p]} onClick={() => { setPromo(undefined); send(promo.from, promo.to, p) }}><Piece p={p} side={turn} /></button>)}
-              <button className="cancel" onClick={() => { setPromo(undefined); setRev(rev + 1) }}>Cancel</button>
-            </div>
+            <Promo side={turn} onPick={(p) => { setPromo(undefined); send(promo.from, promo.to, p) }} onCancel={() => { setPromo(undefined); setRev(rev + 1) }} />
           )}
         </div>
         {bar(bottom)}

@@ -44,6 +44,11 @@ export const link = {
   explore: (moves: string[] = [], side = 'white') => (moves.length ? `/explorer?${new URLSearchParams({ m: moves.join(' '), side })}` : '/explorer'),
   quiz: '/name-the-opening',
   progress: '/progress',
+  puzzles: '/puzzles',
+  solve: (q: { opening?: string; missed?: boolean } = {}) => (q.opening ? `/puzzles/solve?opening=${q.opening}` : q.missed ? '/puzzles/solve?set=missed' : '/puzzles/solve'),
+  puzzleTheme: (slug: string) => `/puzzles/${slug}`,
+  daily: '/puzzles/daily',
+  rush: '/puzzles/rush',
   play: (opening?: string, side?: string) => (opening ? `/play?${new URLSearchParams(side ? { opening, side } : { opening })}` : '/play'),
   table: '/play?vs=computer',
   review: (moves: string[] = [], who: { me?: string; white?: string; black?: string; ratings?: { white?: number; black?: number } } = {}) => {

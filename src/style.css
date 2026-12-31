@@ -428,3 +428,46 @@ main:has(> .focus) { padding-block: 28px }
 [data-theme=daylight] :is(.bar, .eval-bar, .graph > div) { box-shadow: 0 0 0 1px var(--line) }
 [data-theme=daylight] :is(.card, .strip, .sheet, .coach, .chat, .play-band a, .bot-now, .ending, .modes button, .bot-row button, .resume) { outline: 1px solid var(--line); outline-offset: -1px }
 [data-theme=daylight] :is(a, button):focus-visible { outline: 3px solid var(--flag); outline-offset: 2px }
+
+/* Puzzles */
+.hub-lede { margin-top: 8px } main > .climb { margin-top: 20px }
+.climb { position: relative }
+.path3d { position: relative; border-radius: 14px; overflow: hidden; background: linear-gradient(#a9dcec, #cfe6c4) }
+.path3d .scene { height: clamp(150px, 30svh, 280px) } .path3d .scene canvas { display: block; width: 100%; height: 100%; opacity: 1; animation: appear .5s ease-out }
+.path3d.big .scene { height: clamp(320px, 54svh, 560px) }
+.lands { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; border-radius: 26px; background: rgb(20 18 16 / .55) }
+.lands button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 2px solid transparent; border-radius: 50%; background: none; opacity: .55; transition: opacity .15s, background .15s } .lands .done { opacity: .9 } .lands .here { opacity: 1; background: rgb(255 255 255 / .22); border-color: #ffd23f }
+@media (hover: hover) { .lands button:hover { opacity: 1; background: rgb(255 255 255 / .15) } }
+.lands .pc { width: 30px; height: 30px }
+.back-to { position: absolute; right: 14px; top: 14px }
+.climb-card { position: absolute; left: 14px; bottom: 14px; width: min(380px, calc(100% - 28px)); display: grid; gap: 12px; padding: 14px 16px; border-radius: 12px; background: var(--paper); color: var(--pencil); box-shadow: 0 8px 24px rgb(0 0 0 / .28) }
+.level-row { display: grid; grid-template-columns: auto 1fr auto; gap: 0 10px; align-items: baseline } .level-row b { font-size: 20px; font-stretch: 85% } .level-row > span:not(.meter) { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .level-row small { font-size: 14px; font-variant-numeric: tabular-nums } .level-row .meter { grid-column: 1 / -1; height: 8px; border-radius: 4px; margin-top: 6px } .level-row .meter i { transition: width .7s ease-out }
+.climb-card .meter { background: var(--rule) } .climb-card .meter i { background: var(--flag-dark) }
+.setup-level .meta { margin-top: 8px } .setup-level .seg { max-width: 640px }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px }
+.tiles a { display: flex; align-items: center; min-height: 48px; padding: 8px 14px; border-radius: 8px; background: var(--raised); text-decoration: none; font-weight: 600; font-size: 15px; line-height: 1.2; transition: background .15s }
+@media (hover: hover) { .tiles a:hover { background: var(--lift) } }
+.dot.big { width: 30px; height: 30px; margin: 0; flex: none }
+.tags { display: flex; flex-wrap: wrap; gap: 4px 14px }
+.gain { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; font-weight: 600 } .gain strong { flex-basis: 100%; font-size: 22px; font-stretch: 85%; color: var(--good); animation: rise .5s ease-out } .gain .good { color: var(--good) } .gain .bad { color: var(--bad) }
+@keyframes rise { from { transform: translateY(10px) scale(.9); opacity: 0 } }
+.rush-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px } .rush-bar time { font-size: 44px; line-height: 1; font-weight: 800; font-stretch: 80%; font-variant-numeric: tabular-nums } .rush-bar .low { color: var(--bad) }
+.lives { display: flex; gap: 6px } .lives i { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--deep); color: var(--dim); font-style: normal; font-weight: 800 } .lives .lost { background: #8c3524; color: #fff }
+.marks { display: flex; flex-wrap: wrap; gap: 6px } .marks span, .marks button { display: grid; place-items: center; min-width: 28px; height: 28px; border: 0; border-radius: 6px; font-weight: 800; font-size: 14px; color: #fff } .marks button { min-width: 48px; height: 48px; line-height: 1.1 } .marks small { font-size: 12px; font-weight: 600 }
+.marks .good > * { background: #2f6b3c } .marks .bad > * { background: #8c3524 }
+.play-band:has(> :nth-child(4)) { grid-template-columns: repeat(4, 1fr) }
+@media (max-width: 1160px) { .play-band:has(> :nth-child(4)) { grid-template-columns: 1fr 1fr } }
+@media (max-width: 900px) and (min-height: 561px) {
+  .focus.puzzle .scene { height: clamp(0px, 100svh - 100vw - 268px, 240px) }
+  .focus.puzzle .path3d { flex: none } .focus.puzzle .level-row b { font-size: 16px }
+  .rush-bar time { font-size: 34px }
+}
+@media (max-height: 560px) { .focus.puzzle .path3d { display: none } .path3d.big .scene { height: 78svh } }
+@media (max-width: 600px) {
+  .app > nav .extra { display: none }
+  .play-band:has(> :nth-child(4)) { grid-template-columns: minmax(0, 1fr) }
+  .path3d.big .scene { height: 400px } .climb-card { padding: 12px 14px } .climb-card .btn { width: 100% }
+  .tiles { grid-template-columns: 1fr 1fr } .back-to { top: 68px } .lands button { width: 40px; height: 40px }
+  .setup-level .seg { display: grid; grid-template-columns: 1fr 1fr }
+}
+[data-theme=daylight] :is(.tiles a, .climb-card) { outline: 1px solid var(--line); outline-offset: -1px }

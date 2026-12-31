@@ -55,6 +55,8 @@ function Drill({ task, index, total, onNext }: { task: Task; index: number; tota
   const [msg, setMsg] = useState<Msg>({ tone: '', text: '' })
   const [result, setResult] = useState<Card>()
   const [auto, setAuto] = useState(false)
+  /** Counts restarts, so that one at the very moment the opponent moves still gets the opponent going again. */
+  const [lap, setLap] = useState(0)
 
   const fen = ply ? steps[ply - 1].fen : START
   const next = steps[ply]
@@ -69,14 +71,14 @@ function Drill({ task, index, total, onNext }: { task: Task; index: number; tota
   }, [mine, show, hint, next])
 
   const advance = useCallback((to: number) => { setPly(to); setTries(0); setHint(0) }, [])
-  const restart = useCallback((p: 'learn' | 'recall') => { setPhase(p); advance(first); setSlips(0); setAuto(false); setMsg({ tone: '', text: '' }); setResult(undefined) }, [advance, first])
+  const restart = useCallback((p: 'learn' | 'recall') => { setLap((n) => n + 1); setPhase(p); advance(first); setSlips(0); setAuto(false); setMsg({ tone: '', text: '' }); setResult(undefined) }, [advance, first])
 
   // The opponent answers from the line.
   useEffect(() => {
     if (!next || mine) return
     const t = setTimeout(() => { sound.move(next.san); advance(ply + 1) }, ply === 0 ? 600 : 420)
     return () => clearTimeout(t)
-  }, [next, mine, ply, advance])
+  }, [next, mine, ply, advance, lap])
 
   // End of the line: go from learning to recall, or save the run.
   useEffect(() => {

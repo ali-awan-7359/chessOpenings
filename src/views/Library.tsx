@@ -65,6 +65,7 @@ export function Library() {
       </section>
 
       <section className="play-band" aria-label="Play">
+        <a href={link.puzzles}><Icon name="puzzle" /><span><b>Solve puzzles</b><small>Climb a 3D path from pawn to king</small></span></a>
         <a href={link.play()}><Icon name="bot" /><span><b>Play the computer</b><small>24 bots, from hopeless to Stockfish</small></span></a>
         <a href={link.play()}><Icon name="friend" /><span><b>Play a friend</b><small>Send a link and start from any opening</small></span></a>
         <a href={link.review()}><Icon name="review" /><span><b>Review a game</b><small>Find your mistakes, free and unlimited</small></span></a>

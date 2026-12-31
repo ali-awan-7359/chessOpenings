@@ -1,6 +1,7 @@
 import { allLines, families, familyBySlug, numbered, variationBySlug, type Family, type Variation } from './book'
 import { guides } from './guides'
 import { parseRoute } from './route'
+import { COUNT, themeBySlug, THEMES } from './puzzle'
 
 export const SITE = 'https://chessopens.vercel.app'
 export const NAME = 'Chess Openings Trainer'
@@ -71,6 +72,22 @@ export function headFor(url: string): Head {
     description: 'Paste a PGN from chess.com or Lichess and get a free game review: accuracy, blunders, best moves and an evaluation graph. No limit, no sign-up.',
     ld: [crumbs([['Chess openings', '/'], ['Game review', '/review']])],
   }
+  if (r.page === 'puzzles') {
+    const t = themeBySlug.get(r.arg)
+    const to = (name: string, path: string) => [crumbs([['Chess openings', '/'], ['Chess puzzles', '/puzzles'], [name, path]])]
+    if (t) return {
+      title: `${t.name}: free chess puzzles to practise`, path: `/puzzles/${t.slug}`, index: true,
+      description: clip(`${t.name} puzzles, free. ${t.about} Picked to match your level.`), ld: to(t.name, `/puzzles/${t.slug}`),
+    }
+    if (r.arg === 'daily') return { title: 'Chess puzzle of the day', path: '/puzzles/daily', index: true, description: 'One new chess puzzle every day, free. Solve it first try to keep your streak going. No sign-up.', ld: to('Puzzle of the day', '/puzzles/daily') }
+    if (r.arg === 'rush') return { title: 'Puzzle Rush: solve chess puzzles against the clock', path: '/puzzles/rush', index: true, description: 'How many chess puzzles can you solve in 3 or 5 minutes? They start easy and get harder. Three mistakes and it is over. Free and unlimited.', ld: to('Puzzle Rush', '/puzzles/rush') }
+    if (r.arg === 'solve') return { title: `Solve puzzles · ${NAME}`, path: '/puzzles/solve', index: false, description: 'Chess puzzles at your level.', ld: [] }
+    if (!r.arg) return {
+      title: 'Free chess puzzles: climb from pawn to king', path: '/puzzles', index: true,
+      description: `More than ${COUNT} free chess puzzles that match your level. Earn a rating, climb a 3D path from pawn to king, and practise forks, pins and mates.`,
+      ld: [crumbs([['Chess openings', '/'], ['Chess puzzles', '/puzzles']])],
+    }
+  }
   // Personal pages: useful to people, nothing for a search engine.
   if (r.page === 'practice') return { title: `Practice · ${NAME}`, path: '/practice', index: false, description: 'Practise chess openings from memory.', ld: [] }
   if (r.page === 'progress') return { title: `Progress · ${NAME}`, path: '/progress', index: false, description: 'Your chess opening progress.', ld: [] }
@@ -79,6 +96,7 @@ export function headFor(url: string): Head {
 
 export const pages: string[] = [
   '/', '/play', '/review', '/explorer', '/name-the-opening', '/practice', '/progress',
+  '/puzzles', '/puzzles/daily', '/puzzles/rush', '/puzzles/solve', ...THEMES.map((t) => `/puzzles/${t.slug}`),
   ...families.map((f) => `/openings/${f.slug}`),
   ...[...variationBySlug.keys()].map((k) => `/openings/${k}`),
 ]
