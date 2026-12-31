@@ -112,11 +112,11 @@ Games with a friend have a **chat**. Messages go straight from one browser to th
 
 ### Review your games
 
-Stockfish grades every move from Brilliant to Blunder, graphs the winning chances and gives both players an accuracy score. Close calls get a second, deeper look. Jump to a mistake and try to find the better move yourself. It works on games you play here and on any PGN you paste in.
+Stockfish grades every move from Brilliant to Blunder, graphs the winning chances and gives both players an accuracy score, using the formula Lichess publishes. Close calls get a second, deeper look. Jump to a mistake and try to find the better move yourself. It works on games you play here and on any PGN you paste in.
 
 Every game you play here can be exported as PGN, one at a time or all at once. Your last 1,000 games are kept in your browser.
 
-You also get an **estimated Elo**, on chess.com's rapid scale. It was fitted to about 27,000 rated games from the Lichess database. One game is a rough guide: about two players in three are within 525 points of it. The level worked out from all your reviewed games is closer.
+You also get an **estimated Elo**, on chess.com's rapid scale. It was fitted to about 85,000 performances in rated games from the Lichess database and checked on 21,000 more. One game is a rough guide: about two players in three are within 475 points of it. Ratings in the PGN and results against the bots are used too, and the level worked out from all your reviewed games is closer.
 
 ### Themes
 

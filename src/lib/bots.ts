@@ -2,7 +2,7 @@ import { Chess } from 'chess.js'
 import type { Side } from './book'
 import type { Face } from '../components/Avatar'
 
-export interface Level { elo?: number; time?: number; depth?: number; nodes?: number; lines?: number; loose?: number }
+export interface Level { elo?: number; time?: number; depth?: number; nodes?: number; lines?: number; loose?: number; /** Go on from the last search instead of starting clean. */ keep?: boolean }
 export type Habit = 'random' | 'greedy' | 'pawns' | 'queen' | 'copy'
 export const GROUPS = ['Beginner', 'Intermediate', 'Advanced', 'Master'] as const
 export interface Bot {

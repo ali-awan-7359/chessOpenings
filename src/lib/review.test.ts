@@ -3,7 +3,7 @@ import { play, newGame, readPgn } from './game'
 import { fileName, toPgn } from './pgn'
 import { BOTS, botOf, GROUPS, habitMove, remark } from './bots'
 import { Chess } from 'chess.js'
-import { borderline, evalText, isSacrifice, review, winChance, type Eval } from './review'
+import { accuracyOf, borderline, evalText, isSacrifice, review, runsOf, winChance, type Eval } from './review'
 import { combine, estimate, fromLichess, predict } from './rating'
 import { soundOf } from './sound'
 
@@ -35,6 +35,16 @@ describe('review', () => {
     expect(borderline(['e4', 'e5'], [ev(30, 'd2d4'), ev(-25, 'c7c5'), ev(-25)])).toEqual([0, 1])
     expect(borderline(['e4', 'e5'], [ev(30, 'e2e4'), ev(30, 'c7c5'), ev(35)])).toEqual([])
   })
+  it('weighs accuracy like Lichess', () => {
+    expect(accuracyOf([0, 0, 0, 0], [50, 50, 50, 50, 50], 'white')).toBe(100)
+    // The same loss hurts more where the game was swinging than in a quiet stretch.
+    const quiet = [52, 52, 52, 52, 52, 52, 52, 52, 52]
+    expect(accuracyOf([0, 0, 0, 0, 20, 0, 0, 0], [52, 52, 52, 52, 52, 32, 32, 32, 32], 'white')!).toBeLessThan(accuracyOf([20, 0, 0, 0, 0, 0, 0, 0], quiet, 'white')!)
+  })
+  it('walks a game backwards in short runs', () => {
+    expect(runsOf([0, 1, 5, 6, 7])).toEqual([[7, 6, 5], [1, 0]])
+    expect(runsOf(Array.from({ length: 30 }, (_, i) => i)).map((r) => r.length)).toEqual([12, 12, 6])
+  })
   it('keeps numbers sane', () => {
     expect(winChance(0)).toBe(50)
     expect(winChance(100_000)).toBeLessThanOrEqual(100)
@@ -50,8 +60,8 @@ describe('review', () => {
 
 describe('estimated Elo', () => {
   it('matches the model it was fitted with', () => {
-    expect(Math.abs(predict([1.1772, 0.5, 0.8333, 0]) - 1752.9)).toBeLessThan(2)
-    expect(Math.abs(predict([1.8698, 0.3333, 0.5, 0.0323]) - 818.8)).toBeLessThan(2)
+    // log moves 3.434, log pawn loss 3.279, log chance loss 1.177, half the moves within 1%, five in six within 2%.
+    expect(Math.abs(predict([-3.278969, 0.5, 0.833333, 0, 0.5 * (31 / 30), 0.833333 * (31 / 30), -0.177211 * (31 / 30), 0, 3.433987]) - 1521.3)).toBeLessThan(1)
   })
   const game = (drop: number) => Array.from({ length: 61 }, (_, i) => (i % 4 === 1 ? -drop : 20))
   it('rates cleaner play higher, and says nothing about very short games', () => {
@@ -59,12 +69,23 @@ describe('estimated Elo', () => {
     expect(estimate(game(10).slice(0, 12), 'white')).toBeNull()
     const known = estimate(game(10), 'white', 1500)!
     expect(known.known).toBe(true)
-    expect(Math.abs(known.rating - 1500)).toBeLessThan(700)
+    expect(Math.abs(known.rating - 1500)).toBeLessThan(500)
+  })
+  it('never rates cleaner play lower', () => {
+    const at = [400, 250, 150, 80, 40, 10, 0].map((d) => estimate(game(d), 'black')!.rating + estimate(game(d), 'white')!.rating)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+  })
+  it('learns from a result only what it can say', () => {
+    const base = estimate(game(100), 'white')!.rating, after = (rating: number, score: number) => estimate(game(100), 'white', undefined, { rating, score })!.rating
+    expect(Math.abs(after(base - 1000, 1) - base)).toBeLessThanOrEqual(50)
+    expect(after(base + 600, 1)).toBeGreaterThan(base + 100)
+    expect(after(base - 600, 0)).toBeLessThan(base - 100)
   })
   it('gets surer with more games', () => {
     const few = combine([1400, 1400]), many = combine(Array(12).fill(1400))
     expect(many.high - many.low).toBeLessThan(few.high - few.low)
-    expect(many.rating).toBe(1400)
+    expect(many.rating).toBeGreaterThan(few.rating)
+    expect(combine(Array(12).fill(800)).rating).toBeLessThan(800)
     expect(fromLichess(1905, false)).toBe(1655)
   })
 })

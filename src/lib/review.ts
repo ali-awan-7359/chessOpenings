@@ -25,7 +25,23 @@ export interface Review { evals: Eval[]; moves: Reviewed[]; accuracy: Record<Sid
 
 /** Chance to win, 0 to 100, from centipawns. Lichess publishes this curve. */
 export const winChance = (cp: number) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * Math.max(-1000, Math.min(1000, cp)))) - 1)
-const moveAccuracy = (loss: number) => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669))
+const moveAccuracy = (loss: number) => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 2.1669))
+const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length
+/**
+ * Accuracy for one side, the way Lichess works it out: moves count for more where the winning chances were swinging,
+ * and that average meets the harmonic mean, which bad moves pull down. `wins` are winning chances before each move and at the end.
+ */
+export function accuracyOf(losses: number[], wins: number[], side: Side): number | null {
+  const size = Math.max(2, Math.min(8, Math.floor(losses.length / 10)))
+  let sum = 0, weights = 0, inverse = 0, n = 0
+  for (let i = side === 'white' ? 0 : 1; i < losses.length; i += 2) {
+    const from = Math.max(0, i - size + 2), near = wins.slice(from, from + size), mid = mean(near)
+    const weight = Math.max(0.5, Math.min(12, Math.sqrt(mean(near.map((w) => (w - mid) ** 2)))))
+    const a = moveAccuracy(losses[i])
+    sum += a * weight; weights += weight; inverse += 1 / Math.max(1, a); n++
+  }
+  return n ? Math.round(((sum / weights + n / inverse) / 2) * 10) / 10 : null
+}
 export const mateIn = (cp: number) => (Math.abs(cp) > 90_000 ? 100_000 - Math.abs(cp) : undefined)
 export function evalText(cp: number): string {
   const m = mateIn(cp)
@@ -129,15 +145,9 @@ export function review(moves: string[], evals: Eval[]): Review {
     const best = !isBest && a.best ? sanOf(fen, a.best) : undefined
     out.push({ san: s.san, kind, loss, bestSan: best?.san, bestStep: best && { from: best.from, to: best.to }, text: explain(kind, side, fen, s, a, b, best?.san) })
   })
-  const accuracy = (odd: number) => {
-    const list = out.filter((_, i) => i % 2 === odd).map((m) => moveAccuracy(m.loss))
-    if (!list.length) return null
-    const mean = list.reduce((x, y) => x + y, 0) / list.length
-    const harmonic = list.length / list.reduce((x, y) => x + 1 / Math.max(1, y), 0)
-    return Math.round(((mean + harmonic) / 2) * 10) / 10
-  }
+  const losses = out.map((m) => m.loss), wins = evals.map((e) => winChance(e.cp))
   const counts = (odd: number) => { const c: Partial<Record<Kind, number>> = {}; out.forEach((m, i) => { if (i % 2 === odd) c[m.kind] = (c[m.kind] ?? 0) + 1 }); return c }
-  return { evals, moves: out, accuracy: { white: accuracy(0), black: accuracy(1) }, counts: { white: counts(0), black: counts(1) } }
+  return { evals, moves: out, accuracy: { white: accuracyOf(losses, wins, 'white'), black: accuracyOf(losses, wins, 'black') }, counts: { white: counts(0), black: counts(1) } }
 }
 
 const toEval = (lines: Line[], ply: number): Eval => {
@@ -146,7 +156,9 @@ const toEval = (lines: Line[], ply: number): Eval => {
 }
 const NODES = 180_000
 /** The second look, at moves close to the line between two grades. Phones look less deeply, to save time and battery. */
-const DEEP = 700_000, DEEP_PHONE = 360_000
+const DEEP = 500_000, DEEP_PHONE = 260_000
+/** How many positions one engine takes at a time. Fixed, so that a game gets the same review on every computer. */
+const RUN = 12
 /** Positions around moves whose grade could tip either way. */
 export function borderline(moves: string[], evals: Eval[]): number[] {
   const again = new Set<number>()
@@ -157,6 +169,17 @@ export function borderline(moves: string[], evals: Eval[]): number[] {
   })
   return [...again]
 }
+/** Neighbouring positions together, last one first. */
+export function runsOf(list: number[]): number[][] {
+  const runs: number[][] = []
+  for (const i of [...list].sort((a, b) => b - a)) {
+    const r = runs[runs.length - 1]
+    if (r && r.length < RUN && r[r.length - 1] === i + 1) r.push(i); else runs.push([i])
+  }
+  return runs
+}
+/** The second look follows one line only. The runner-up comes from the first look: if the best move changed, it is the old best. */
+const refine = (old: Eval | undefined, now: Eval): Eval => (old && now.second === undefined ? { ...now, second: old.best === now.best ? old.second : old.cp } : now)
 const cache = new Map<string, Review>()
 
 /** Judge every position with a few engines side by side. */
@@ -175,20 +198,25 @@ export async function analyseGame(moves: string[], onProgress: (share: number) =
   const stop = () => engines.forEach((e) => e.close())
   signal.addEventListener('abort', stop)
   try {
-    const judge = async (list: number[], nodes: number, from: number, to: number) => {
+    // Each engine walks a run of positions backwards and keeps what it learned, so it judges a move knowing what came of it.
+    const judge = async (runs: number[][], nodes: number, lines: number, from: number, to: number) => {
+      const all = runs.reduce((n, r) => n + r.length, 0)
       let next = 0, done = 0
       await Promise.all(engines.map(async (engine) => {
-        while (next < list.length && !signal.aborted) {
-          const i = list[next++]
-          if (i === moves.length && over) evals[i] = { cp: over.winner ? (over.winner === 'white' ? 100_000 : -100_000) : 0, pv: [] }
-          else evals[i] = toEval(await engine.analyse(moves.slice(0, i), nodes), i)
-          onProgress(from + ((to - from) * ++done) / list.length)
+        while (next < runs.length) {
+          let keep = false
+          for (const i of runs[next++]) {
+            if (signal.aborted) return
+            if (i === moves.length && over) evals[i] = { cp: over.winner ? (over.winner === 'white' ? 100_000 : -100_000) : 0, pv: [] }
+            else { evals[i] = refine(evals[i], toEval(await engine.analyse(moves.slice(0, i), nodes, lines, keep), i)); keep = true }
+            onProgress(from + ((to - from) * ++done) / all)
+          }
         }
       }))
     }
-    await judge(Array.from(evals.keys()), NODES, 0, 0.5)
+    await judge(runsOf(Array.from(evals.keys())), NODES, 2, 0, 0.6)
     // Worth having, but the first look stands on its own if a slow device runs out of time.
-    if (!signal.aborted) await judge(borderline(moves, evals), phone ? DEEP_PHONE : DEEP, 0.5, 1).catch(() => {})
+    if (!signal.aborted) await judge(runsOf(borderline(moves, evals)), phone ? DEEP_PHONE : DEEP, 1, 0.6, 1).catch(() => {})
   } finally { stop(); signal.removeEventListener('abort', stop) }
   if (signal.aborted) throw new DOMException('Stopped', 'AbortError')
   const r = review(moves, evals)

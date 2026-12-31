@@ -179,7 +179,7 @@ function Solo({ initial }: { initial: BotGame }) {
     if (!over || first.current) { first.current = false; return }
     sound.done()
   }, [over])
-  useEffect(() => { if (g.outcome && g.moves.length > g.start) remember({ id, moves: g.moves.join(' '), me, ...names, outcome: g.outcome, date: Date.now() }) }, [g, id, me, names])
+  useEffect(() => { if (g.outcome && g.moves.length > g.start) remember({ id, moves: g.moves.join(' '), me, ...names, outcome: g.outcome, date: Date.now(), ...(me !== 'both' && { rating: bot.rating }) }) }, [g, id, me, names, bot])
 
   const make = useCallback((san: string, theirs = false) => { sound.move(san, theirs); setArrows([]); setG((x) => play(x, san, Date.now()) ?? x) }, [])
   useEffect(() => {

@@ -365,7 +365,7 @@ await Promise.all([
     await p.getByRole('button', { name: 'Review this game' }).click()
     await p.locator('.tally .elo').waitFor()
     const elo = await p.locator('.tally .elo td').allInnerTexts()
-    assert.ok(elo.length === 2 && elo.every((t) => /^\d{3,4}$/.test(t)) && elo[0] >= 1700 && elo[1] <= 1200, JSON.stringify(elo))
+    assert.ok(elo.length === 2 && elo.every((t) => /^\d{3,4}$/.test(t)) && Number(elo[0]) >= 1250 && Number(elo[0]) - Number(elo[1]) >= 300, JSON.stringify(elo))
     assert.match(await p.locator('.tally .acc').first().innerText(), /\d\d\.\d%\s+\d\d\.\d%/)
     console.log('     Opera game', elo.map((t) => t.replace(/\s+/g, ' ')).join(' | '), await p.locator('.cell').evaluateAll((l) => l.filter((c) => c.querySelector('[aria-label=Brilliant]')).map((c) => c.textContent)))
   }),

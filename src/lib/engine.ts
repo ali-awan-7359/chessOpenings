@@ -82,7 +82,7 @@ export class Engine {
         send(`setoption name UCI_LimitStrength value ${!!level.elo}`)
         if (level.elo) send(`setoption name UCI_Elo value ${level.elo}`)
         // Forget earlier positions, so the same game always gets the same review.
-        if (level.nodes) send('ucinewgame')
+        if (level.nodes && !level.keep) send('ucinewgame')
         send(`position startpos${uci.length ? ' moves ' + uci.join(' ') : ''}`)
         send(level.nodes ? `go nodes ${level.nodes}` : level.depth ? `go depth ${level.depth}` : `go movetime ${level.time}`)
       })
@@ -99,8 +99,8 @@ export class Engine {
   }
 
   /** Judge a position without interrupting other work. */
-  async analyse(moves: string[], nodes: number, lines = 2): Promise<Line[]> {
-    return (await this.go(moves, { nodes, lines })).lines
+  async analyse(moves: string[], nodes: number, lines = 2, keep = false): Promise<Line[]> {
+    return (await this.go(moves, { nodes, lines, keep })).lines
   }
 
   close() { this.worker?.terminate(); this.worker = undefined; this.ready = undefined; this.listener = undefined }

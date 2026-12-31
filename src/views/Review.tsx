@@ -6,7 +6,7 @@ import { readPgn, replay } from '../lib/game'
 import { Engine } from '../lib/engine'
 import { analyseGame, evalText, isError, judgeTry, KINDS, winChance, type Kind, type Review } from '../lib/review'
 import { combine, estimate, GIVE } from '../lib/rating'
-import { history, rememberReview, type Past } from '../lib/history'
+import { botRating, history, rememberReview, resultOf, type Past } from '../lib/history'
 import { link, navigate } from '../lib/route'
 import { sound } from '../lib/sound'
 import { Board, type Arrow } from '../components/Board'
@@ -50,8 +50,8 @@ function Landing({ broken }: { broken: boolean }) {
   const [games] = useState(history)
   const [all, setAll] = useState(false)
   // Your level now, not years ago.
-  const rated = games.slice(0, RECENT).flatMap((g) => (g.level ? [g.level] : []))
-  const level = rated.length > 1 ? combine(rated) : null
+  const rated = games.slice(0, RECENT).filter((g) => g.played)
+  const level = rated.length > 1 ? combine(rated.map((g) => g.played!), rated.flatMap((g) => resultOf(g) ?? [])) : null
   const go = () => {
     const g = readPgn(pgn)
     if (g) navigate(link.review(g.moves, { white: g.white, black: g.black, ratings: g.ratings }))
@@ -136,7 +136,12 @@ function Game({ moves, me, names, white, black }: { moves: string[]; me?: Side; 
     const errors = pick(isError)
     return errors.length ? errors : pick((k) => k === 'inaccuracy')
   }, [r, me])
-  const elo = useMemo(() => { const cps = r?.evals.map((e) => e.cp); return cps && { white: estimate(cps, 'white', white), black: estimate(cps, 'black', black) } }, [r, white, black])
+  const elo = useMemo(() => {
+    if (!r) return undefined
+    const cps = r.evals.map((e) => e.cp), past = history().find((g) => g.moves === moves.join(' '))
+    const of = (s: Side) => { const own = past && past.me !== 'both'; return estimate(cps, s, own ? (past.me === s ? undefined : botRating(past)) : s === 'white' ? white : black, own && past.me === s ? resultOf(past) : undefined) }
+    return { white: of('white'), black: of('black') }
+  }, [r, moves, white, black])
   const kinds = useMemo(() => r?.moves.map((m) => m.kind), [r])
   const nextKey = key.find((k) => k > ply)
   useEffect(() => {
@@ -222,8 +227,8 @@ function Game({ moves, me, names, white, black }: { moves: string[]; me?: Side; 
           </tbody>
         </table>
         <p className="meta">{elo?.white || elo?.black
-          ? (elo.white?.known || elo.black?.known ? 'Estimated Elo starts from the ratings in the PGN and moves up or down with how well this game was played. ' : `Estimated Elo is how strong this one game looked, on chess.com’s rapid scale. One game is a rough guide: about two players in three are within ${GIVE} points of it. `)
-          : 'This game is too short to estimate an Elo. It needs eight moves from a player. '}Accuracy is worked out from how much each move changes the winning chances. Other sites use their own formulas, so scores will differ.</p>
+          ? (elo.white?.known && elo.black?.known ? 'Estimated Elo starts from the ratings in the PGN and moves up or down with how well this game was played. ' : elo.white?.known || elo.black?.known ? `The ${elo.white?.known ? 'White' : 'Black'} estimate starts from a known rating. The other comes from the moves and the result, and one game is a rough guide: about two in three are within ${GIVE} points. ` : `Estimated Elo is how strong this one game looked, on chess.com’s rapid scale. One game is a rough guide: about two players in three are within ${GIVE} points of it. `)
+          : 'This game is too short to estimate an Elo. It needs eight moves from a player. '}Accuracy uses the formula Lichess publishes. chess.com keeps its own private, so scores there differ a little.</p>
       </>}
       <ScoreSheet title="Score sheet" moves={moves} ply={ply} onPick={go} kinds={kinds} />
     </Focus>
